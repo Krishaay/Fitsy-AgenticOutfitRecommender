@@ -12,17 +12,25 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@google/genai": "^2.22.0",
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.9.0",
     "cors": "^2.8.6",
+    "culori": "^4.0.2",
     "dotenv": "^17.3.1",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.3",
+    "google-auth-library": "^11.3.2",
+    "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.2.1",
     "multer": "^2.0.2",
-    "node-fetch": "^3.3.2"
+    "node-vibrant": "^4.0.4",
+    "nodemailer": "^10.3.1",
+    "sharp": "^0.35.5"
   },
   "devDependencies": {
+    "form-data": "^4.0.6",
     "nodemon": "^3.1.11"
   }
 }

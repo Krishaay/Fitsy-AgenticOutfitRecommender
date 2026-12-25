@@ -277,3 +277,50 @@
 .upload-success {
   transition: opacity 0.3s ease;
 }
+
+/* ── Named selectors for clarity (logic unchanged) ─────────── */
+
+/* Notes input: matches Home control-input style */
+.upload-notes-input {
+  padding: 14px 18px;
+  font-size: 16px;
+  border: none;
+  border-bottom: 2px solid #650000;
+  background: transparent;
+  font-family: 'Playfair Display', serif;
+  outline: none;
+  border-radius: 8px 8px 0 0;
+  color: #1a1a1a;
+  width: 100%;
+  transition: border-color 0.25s ease;
+}
+
+.upload-notes-input::placeholder { color: #aaa; }
+
+.upload-notes-input:focus { border-bottom-color: #000; }
+
+.upload-notes-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Submit button: maroon pill matching generate-btn */
+.upload-submit-btn {
+  padding: 16px 40px;
+  background-color: #650000;
+  color: white;
+  border: none;
+  font-size: 16px;
+  font-family: 'Playfair Display', serif;
+  letter-spacing: 0.8px;
+  cursor: pointer;
+  transition: background 0.3s ease;
+  border-radius: 50px;
+}
+
+.upload-submit-btn:hover:not(:disabled) { background-color: #000; }
+
+.upload-submit-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

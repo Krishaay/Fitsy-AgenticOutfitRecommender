@@ -1,17 +1,17 @@
 import { useState, useEffect } from "react";
 import Layout from "../components/Layout";
 import "./css/upload.css";
+import { apiFetch, apiUrl } from "../utils/apiFetch";
 
 export default function Upload() {
   const [isUploading, setIsUploading] = useState(false);
   const [success, setSuccess] = useState("");
   const [error, setError] = useState("");
   const [preview, setPreview] = useState(null);
+  const [pollingId, setPollingId] = useState(null);
 
   const [formData, setFormData] = useState({
-    type: "",
-    color: "",
-    occasion: "",
+    notes: "",
     image: null,
   });
 
@@ -22,15 +22,43 @@ export default function Upload() {
     });
   };
 
+  // Poll for ingestion status
+  useEffect(() => {
+    if (!pollingId) return;
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await apiFetch(`/api/wardrobe/${pollingId}/status`);
+        const data = await res.json();
+
+        if (data.ingestion_status === "complete") {
+          setSuccess("Item analyzed and added to wardrobe ✓");
+          setIsUploading(false);
+          setPollingId(null);
+          clearInterval(interval);
+        } else if (data.ingestion_status === "failed") {
+          setError("Item analysis failed. Please try another image.");
+          setIsUploading(false);
+          setPollingId(null);
+          clearInterval(interval);
+        }
+      } catch (err) {
+        console.error("Polling error", err);
+      }
+    }, 2000);
+
+    return () => clearInterval(interval);
+  }, [pollingId]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (isUploading) return; // prevent double click
+    if (isUploading) return;
 
-    const { type, color, occasion, image } = formData;
+    const { notes, image } = formData;
 
-    if (!type || !color || !occasion || !image) {
-      setError("Please complete all fields including image.");
+    if (!image) {
+      setError("Please select an image.");
       return;
     }
 
@@ -39,179 +67,116 @@ export default function Upload() {
       setError("");
       setSuccess("");
 
-      const token = localStorage.getItem("token");
-
       const formDataToSend = new FormData();
-      formDataToSend.append("type", type);
-      formDataToSend.append("color", color);
-      formDataToSend.append("occasion", occasion);
+      formDataToSend.append("notes", notes);
       formDataToSend.append("image", image);
 
-      const response = await fetch("http://localhost:5000/api/wardrobe", {
+      const response = await apiFetch("/api/wardrobe", {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
         body: formDataToSend,
+    });
+
+    const data = await response.json();
+
+    if (response.ok) {
+      setSuccess("Image uploaded. AI is analyzing your garment...");
+      setPollingId(data.item._id);
+
+      setPreview(null);
+      setFormData({
+        notes: "",
+        image: null,
       });
 
-      const data = await response.json();
-
-      if (response.ok) {
-        setSuccess("Item added successfully ✓");
-
-        setPreview(null);
-        setFormData({
-          type: "",
-          color: "",
-          occasion: "",
-          image: null,
-        });
-
-        const fileInput = document.getElementById("image-upload");
-        if (fileInput) fileInput.value = "";
-      } else {
-        setError(data.message || "Upload failed");
-      }
-
-    } catch (error) {
-      setError("Upload failed. Please try again.");
-    } finally {
+      const fileInput = document.getElementById("image-upload");
+      if (fileInput) fileInput.value = "";
+    } else {
+      setError(data.message || "Upload failed");
       setIsUploading(false);
     }
-  };
 
-  useEffect(() => {
-    if (success) {
-      const timer = setTimeout(() => {
-        setSuccess("");
-      }, 3000); 
+  } catch (error) {
+    setError("Upload failed. Please try again.");
+    setIsUploading(false);
+  }
+};
 
-      return () => clearTimeout(timer);
-    }
-  }, [success]);
-
-
-  const COLOR_STYLES = {
-    Black: "#000000",
-    White: "#ffffff",
-    Grey: "#808080",
-    Beige: "#f5f5dc",
-    Brown: "#8b4513",
-
-    Red: "#ff0000",
-    Maroon: "#800000",
-    Blue: "#0000ff",
-    Navy: "#000080",
-
-    Green: "#008000",
-    Olive: "#808000",
-
-    Yellow: "#ffff00",
-    Orange: "#ffa500",
-    Purple: "#800080",
-    Pink: "#ffc0cb",
-
-    Silver: "#c0c0c0",
-    Gold: "#d4af37"
-  };
+useEffect(() => {
+  if (success && !pollingId) {
+    const timer = setTimeout(() => {
+      setSuccess("");
+    }, 5000);
+    return () => clearTimeout(timer);
+  }
+}, [success, pollingId]);
 
 
-  return (
-    <Layout>
-      <div className="upload-container">
-        <h1 className="upload-title">Add to Your Wardrobe</h1>
+return (
+  <Layout>
+    <div className="upload-container">
+      <h1 className="upload-title">Add to Your Wardrobe</h1>
 
-        {error && <p className="upload-error">{error}</p>}
-        {success && <p className="upload-success">{success}</p>}
+      {error && <p className="upload-error">{error}</p>}
+      {success && <p className="upload-success">{success}</p>}
 
-        <div className="upload-content">
+      <div className="upload-content">
 
-          <div className="image-upload">
-            <label className="image-placeholder">
-              {preview ? (
-                <div className="preview-wrapper">
-                  <img src={preview} alt="preview" className="preview-image" />
-                  <button
-                    type="button"
-                    className="remove-image-btn"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setPreview(null);
-                      setFormData({ ...formData, image: null });
-                    }}
-                  >
-                    ✕
-                  </button>
-                </div>
-              ) : (
-                "Click to Upload Image"
-              )}
-
-              <input
-                type="file"
-                id="image-upload"
-                accept="image/*"
-                hidden
-                onChange={(e) => {
-                  const file = e.target.files[0];
-                  if (file) {
-                    setPreview(URL.createObjectURL(file));
-                    setFormData({ ...formData, image: file });
-                  }
-                }}
-              />
-            </label>
-          </div>
-
-          <form className="upload-form" onSubmit={handleSubmit}>
-            <select
-              name="type"
-              value={formData.type}
-              onChange={handleChange}
-              required
-            >
-              <option value="">Select Type</option>
-              <option>Top</option>
-              <option>Bottom</option>
-              <option>Shoes</option>
-              <option>Accessory</option>
-            </select>
-
-            <div className="color-options">
-              {["Black", "White", "Grey", "Beige", "Brown", "Red", "Maroon", "Blue", "Navy", "Green", "Olive", "Yellow", "Orange", "Purple", "Pink", "Silver", "Gold"].map((clr) => (
+        <div className="image-upload">
+          <label className="image-placeholder">
+            {preview ? (
+              <div className="preview-wrapper">
+                <img src={preview} alt="preview" className="preview-image" />
                 <button
                   type="button"
-                  key={clr}
-                  className={`color-circle ${formData.color === clr ? "active" : ""}`}
-                  style={{ backgroundColor: COLOR_STYLES[clr] }}
-                  onClick={() =>
-                    setFormData({ ...formData, color: clr })
-                  }
-                />
-              ))}
-            </div>
+                  className="remove-image-btn"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setPreview(null);
+                    setFormData({ ...formData, image: null });
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+            ) : (
+              "Click to Upload Image"
+            )}
 
-            <select
-              name="occasion"
-              value={formData.occasion}
-              onChange={handleChange}
-              required
-            >
-              <option value="">Select Occasion</option>
-              <option>Casual</option>
-              <option>Formal</option>
-              <option>Party</option>
-              <option>Office</option>
-            </select>
-
-            <button type="submit" disabled={isUploading}>
-              {isUploading ? "Uploading..." : "Add Item"}
-            </button>
-          </form>
-
+            <input
+              type="file"
+              id="image-upload"
+              accept="image/*"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files[0];
+                if (file) {
+                  setPreview(URL.createObjectURL(file));
+                  setFormData({ ...formData, image: file });
+                }
+              }}
+            />
+          </label>
         </div>
+
+        <form className="upload-form" onSubmit={handleSubmit}>
+          <input
+            type="text"
+            name="notes"
+            className="upload-notes-input"
+            placeholder="Optional notes (e.g. brand, size)"
+            value={formData.notes}
+            onChange={handleChange}
+            disabled={isUploading}
+          />
+
+          <button type="submit" className="upload-submit-btn" disabled={isUploading || pollingId}>
+            {pollingId ? "AI Analyzing..." : isUploading ? "Uploading..." : "Add Item"}
+          </button>
+          {pollingId && <p style={{ marginTop: '10px', fontSize: '14px', color: '#666' }}>This may take a few seconds...</p>}
+        </form>
+
       </div>
-    </Layout>
-  );
+    </div>
+  </Layout>
+);
 }

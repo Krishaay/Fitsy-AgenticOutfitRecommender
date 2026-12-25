@@ -2,12 +2,11 @@ import OutfitHistory from "../models/OutfitHistory.js";
 
 export const getHistory = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const userId = req.user._id;
     const { occasion, favorite } = req.query;
 
     let filter = { user: userId };
 
-    // Add occasion filter if present
     if (occasion) {
       filter.occasion = {
         $regex: `^${occasion}$`,
@@ -20,10 +19,7 @@ export const getHistory = async (req, res) => {
     }
 
     const history = await OutfitHistory.find(filter)
-      .populate("top")
-      .populate("bottom")
-      .populate("shoes")
-      .populate("accessory")
+      .populate("item_ids")
       .sort({ createdAt: -1 });
 
     res.json(history);
@@ -37,7 +33,7 @@ export const getHistory = async (req, res) => {
 
 export const deleteHistoryItem = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const userId = req.user._id;
     const historyId = req.params.id;
 
     const item = await OutfitHistory.findOne({
@@ -62,7 +58,7 @@ export const deleteHistoryItem = async (req, res) => {
 
 export const toggleFavorite = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const userId = req.user._id;
     const id = req.params.id;
 
     const item = await OutfitHistory.findOne({

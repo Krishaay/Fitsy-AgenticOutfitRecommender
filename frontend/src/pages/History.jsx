@@ -1,6 +1,56 @@
 import { useEffect, useState } from "react";
 import Layout from "../components/Layout";
 import "./css/history.css";
+import { apiFetch } from "../utils/apiFetch";
+
+// ── Humanize helpers (same logic as Wardrobe/Home) ───────────────────────────
+
+const GARMENT_OVERRIDES = {
+  tshirt: "T-shirt",
+  "t-shirt": "T-shirt",
+  tee: "T-shirt",
+  jeans: "Jeans",
+  hoodie: "Hoodie",
+  sweatshirt: "Sweatshirt",
+  blazer: "Blazer",
+  trousers: "Trousers",
+  shorts: "Shorts",
+  skirt: "Skirt",
+  dress: "Dress",
+  jumpsuit: "Jumpsuit",
+  sneakers: "Sneakers",
+  boots: "Boots",
+  loafers: "Loafers",
+  sandals: "Sandals",
+  heels: "Heels",
+  coat: "Coat",
+  jacket: "Jacket",
+  cardigan: "Cardigan",
+  vest: "Vest",
+  leggings: "Leggings",
+  chinos: "Chinos",
+  polo: "Polo",
+  shirt: "Shirt",
+  blouse: "Blouse",
+  top: "Top",
+  tank: "Tank top",
+};
+
+function humanizeGarmentType(raw) {
+  if (!raw) return "Garment";
+  const normalized = raw.toLowerCase().replace(/_/g, " ").trim();
+  const key = normalized.replace(/\s+/g, "");
+  if (GARMENT_OVERRIDES[key]) return GARMENT_OVERRIDES[key];
+  if (GARMENT_OVERRIDES[normalized]) return GARMENT_OVERRIDES[normalized];
+  return normalized.charAt(0).toUpperCase() + normalized.slice(1);
+}
+
+function humanizeOccasion(raw) {
+  if (!raw) return "Occasion";
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 
 export default function History() {
   const [outfits, setOutfits] = useState([]);
@@ -12,22 +62,12 @@ export default function History() {
   }, [occasionFilter, showFavorites]);
 
   const fetchHistory = async () => {
-    console.log("URL:", `http://localhost:5000/api/history?occasion=${occasionFilter}`);
     try {
-      const token = localStorage.getItem("token");
-
       const queryParams = new URLSearchParams();
       if (occasionFilter) queryParams.append("occasion", occasionFilter);
       if (showFavorites) queryParams.append("favorite", "true");
 
-      const response = await fetch(
-        `http://localhost:5000/api/history?${queryParams.toString()}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        }
-      );
+      const response = await apiFetch(`/api/history?${queryParams.toString()}`);
 
       const data = await response.json();
 
@@ -41,17 +81,11 @@ export default function History() {
 
   const deleteOutfit = async (id) => {
     try {
-      const token = localStorage.getItem("token");
+        await apiFetch(`/api/history/${id}`, {
+          method: "DELETE",
+        });
 
-      await fetch(`http://localhost:5000/api/history/${id}`, {
-        method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
-
-      setOutfits(outfits.filter(o => o._id !== id));
-
+        setOutfits(outfits.filter((o) => o._id !== id));
     } catch (err) {
       console.error(err);
     }
@@ -61,7 +95,6 @@ export default function History() {
     <Layout>
       <div className="history-container">
         <h1 className="history-title">Outfit History</h1>
-
 
         <div className="history-filters">
           <button
@@ -82,57 +115,55 @@ export default function History() {
           </select>
         </div>
 
-
         <div className="history-grid">
-          {outfits.map((outfit) => (
-            <div key={outfit._id} className="history-card">
+          {outfits.length === 0 ? (
+            <p className="history-empty">No outfits saved yet.</p>
+          ) : (
+            outfits.map((outfit) => (
+              <div key={outfit._id} className="history-card">
 
-              {/* Images inside card */}
-              <div className="history-images">
-                <img src={outfit.top.imageUrl} alt="top" />
-                <img src={outfit.bottom.imageUrl} alt="bottom" />
-                <img src={outfit.shoes.imageUrl} alt="shoes" />
-                {outfit.accessory && (
-                  <img src={outfit.accessory.imageUrl} alt="accessory" />
-                )}
-              </div>
-
-              {/* Info section */}
-              <div className="history-info">
-                <h3>{outfit.occasion} Look</h3>
-                <p>{new Date(outfit.createdAt).toLocaleDateString()}</p>
-              </div>
-
-              <button
-                className="fav-btn"
-                onClick={async () => {
-                  const token = localStorage.getItem("token");
-
-                  await fetch(
-                    `http://localhost:5000/api/history/favorite/${outfit._id}`,
-                    {
+                {/* Favorite button */}
+                <button
+                  className="fav-btn"
+                  aria-label={outfit.isFavorite ? "Unfavorite" : "Favorite"}
+                  onClick={async () => {
+                    await apiFetch(`/api/history/favorite/${outfit._id}`, {
                       method: "PUT",
-                      headers: {
-                        Authorization: `Bearer ${token}`
-                      }
-                    }
-                  );
+                    });
+                    fetchHistory();
+                  }}
+                >
+                  {outfit.isFavorite ? "❤️" : "🤍"}
+                </button>
 
-                  fetchHistory();
-                }}
-              >
-                {outfit.isFavorite ? "❤️" : "🤍"}
-              </button>
+                {/* Images grid */}
+                <div className="history-images">
+                  {outfit.item_ids &&
+                    outfit.item_ids.map((item) => (
+                      <img
+                        key={item._id}
+                        src={item.imageUrl}
+                        alt={humanizeGarmentType(item.garment_type)}
+                        title={humanizeGarmentType(item.garment_type)}
+                      />
+                    ))}
+                </div>
 
-              <button
-                className="delete-btn"
-                onClick={() => deleteOutfit(outfit._id)}
-              >
-                Delete
-              </button>
+                {/* Info row */}
+                <div className="history-info">
+                  <h3>{humanizeOccasion(outfit.occasion)} Look</h3>
+                  <p>{new Date(outfit.createdAt).toLocaleDateString()}</p>
+                </div>
 
-            </div>
-          ))}
+                <button
+                  className="delete-btn"
+                  onClick={() => deleteOutfit(outfit._id)}
+                >
+                  Delete
+                </button>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </Layout>

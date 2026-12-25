@@ -5,48 +5,45 @@ const outfitHistorySchema = new mongoose.Schema(
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true
+      required: true,
     },
 
-    top: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "WardrobeItem",
-      required: true
-    },
+    // Flexible list — supports one-piece (dress + shoes), outerwear, etc.
+    // No rigid top/bottom/shoes slots.
+    item_ids: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "WardrobeItem",
+        required: true,
+      },
+    ],
 
-    bottom: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "WardrobeItem",
-      required: true
-    },
-
-    shoes: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "WardrobeItem",
-      required: true
-    },
-
-    accessory: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "WardrobeItem",
-      default: null
+    // role → item ObjectId map (e.g. { "top": "...", "shoes": "..." })
+    // Stored as a plain object; role names match WardrobeItem.role enum.
+    roles: {
+      type: Map,
+      of: mongoose.Schema.Types.ObjectId,
     },
 
     confidence_score: {
       type: Number,
-      required: true
+      default: null,
     },
 
     occasion: {
       type: String,
-      required: true
+      default: null,
+    },
+
+    explanation: {
+      type: String,
+      default: null,
     },
 
     isFavorite: {
       type: Boolean,
-      default: false
-    }
-
+      default: false,
+    },
   },
   { timestamps: true }
 );

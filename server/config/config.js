@@ -1,0 +1,1 @@
+export const LAYERING_COLD_TOLERANCE_C = 10;
