@@ -1,4 +1,6 @@
 import OutfitHistory from "../models/OutfitHistory.js";
+import WardrobeItem from "../models/WardrobeItem.js";
+import { findWardrobeGap, isMissingRequiredPiece } from "../services/agentTools.js";
 import { generateAgentRecommendation, RateLimitExhaustedError } from "../services/recommendationAgent.js";
 import { validateProposedOutfit } from "../middleware/validationLayer.js";
 
@@ -52,60 +54,75 @@ export const generateRecommendation = async (req, res) => {
 
     console.log(`[Recommend] targetTemp resolved to ${targetTemp}°C (temperature=${temperature}, weather=${weather})`);
 
-    // 1. Call Agent
-    const agentResult = await generateAgentRecommendation(occasion, weather, userId.toString(), targetTemp);
+    // Ask the agent, check its answer server-side, and give it one chance to
+    // correct a rejected outfit.
+    const loadWardrobe = () => WardrobeItem.find({ user: userId, available: true }).lean();
+    const describeGap = async () => findWardrobeGap(await loadWardrobe(), targetTemp);
 
-    if (!agentResult.success) {
-      if (agentResult.code === "NO_VALID_OUTFIT") {
+    const noOutfit = async (reason) =>
+      res.status(400).json({
+        code: "NO_VALID_OUTFIT",
+        reason,
+        explanation: reason,
+        missingPiece: isMissingRequiredPiece(await loadWardrobe())
+      });
+
+    let rejectionReason = null;
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const agentResult = await generateAgentRecommendation(occasion, weather, userId.toString(), targetTemp, rejectionReason);
+
+      if (!agentResult.success) {
+        if (agentResult.code === "NO_VALID_OUTFIT") {
+          return noOutfit((await describeGap()) || agentResult.explanation);
+        }
+        if (agentResult.code === "MALFORMED_RESPONSE") {
+          return res.status(502).json({
+            code: "MALFORMED_RESPONSE",
+            message: "Agent returned a malformed response",
+            reason: agentResult.reason
+          });
+        }
         return res.status(400).json({
-          code: "NO_VALID_OUTFIT",
-          reason: agentResult.reason,
-          explanation: agentResult.explanation
-        });
-      }
-      if (agentResult.code === "MALFORMED_RESPONSE") {
-        return res.status(502).json({
-          code: "MALFORMED_RESPONSE",
-          message: "Agent returned a malformed response",
+          message: "Agent failed to generate a valid outfit",
           reason: agentResult.reason
         });
       }
-      return res.status(400).json({
-        message: "Agent failed to generate a valid outfit",
-        reason: agentResult.reason
+
+      const { item_ids, explanation } = agentResult;
+
+      // Re-execute checks server-side independently of the agent
+      const validation = await validateProposedOutfit(item_ids, userId.toString(), targetTemp);
+
+      if (!validation.pass) {
+        console.warn(`[Recommend] Attempt ${attempt} rejected: ${validation.reason}`);
+        // Retrying can't help if the wardrobe is missing something
+        const gap = await describeGap();
+        if (gap || attempt === 2) {
+          return noOutfit(gap || "Couldn't put together a suitable outfit this time. Please try again.");
+        }
+        rejectionReason = validation.reason;
+        continue;
+      }
+
+      // Save to History (Using flexible array schema)
+      const historyDoc = await OutfitHistory.create({
+        user: userId,
+        item_ids,
+        occasion,
+        explanation
+      });
+
+      // Populate for frontend
+      const populated = await historyDoc.populate("item_ids");
+
+      return res.json({
+        outfit: {
+          items: populated.item_ids, // array of full item docs
+        },
+        explanation: explanation
       });
     }
-
-    const { item_ids, explanation } = agentResult;
-
-    // 2. Validation Layer (Re-execute checks server-side independently)
-    const validation = await validateProposedOutfit(item_ids, userId.toString(), targetTemp);
-
-    if (!validation.pass) {
-      return res.status(400).json({
-        message: "Proposed outfit failed validation",
-        reason: validation.reason
-      });
-    }
-
-    // 3. Save to History (Using flexible array schema)
-    const historyDoc = await OutfitHistory.create({
-      user: userId,
-      item_ids,
-      occasion,
-      explanation
-    });
-
-    // Populate for frontend
-    const populated = await historyDoc.populate("item_ids");
-
-    // Return to frontend
-    res.json({
-      outfit: {
-        items: populated.item_ids, // array of full item docs
-      },
-      explanation: explanation
-    });
 
   } catch (error) {
     console.error("Recommendation Error:", error);

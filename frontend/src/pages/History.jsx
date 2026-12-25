@@ -1,167 +1,192 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
+import { Link } from "react-router-dom";
 import Layout from "../components/Layout";
 import "./css/history.css";
 import { apiFetch } from "../utils/apiFetch";
+import { OCCASIONS, humanizeGarmentType, humanizeOccasion, sortByRole } from "../utils/garment";
+import { usePageEnter, useCardGrid } from "../utils/motion";
 
-// ── Humanize helpers (same logic as Wardrobe/Home) ───────────────────────────
+function OutfitCard({ outfit, onToggleFavorite, onDelete }) {
+  const [confirming, setConfirming] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const items = sortByRole(outfit.item_ids || []);
 
-const GARMENT_OVERRIDES = {
-  tshirt: "T-shirt",
-  "t-shirt": "T-shirt",
-  tee: "T-shirt",
-  jeans: "Jeans",
-  hoodie: "Hoodie",
-  sweatshirt: "Sweatshirt",
-  blazer: "Blazer",
-  trousers: "Trousers",
-  shorts: "Shorts",
-  skirt: "Skirt",
-  dress: "Dress",
-  jumpsuit: "Jumpsuit",
-  sneakers: "Sneakers",
-  boots: "Boots",
-  loafers: "Loafers",
-  sandals: "Sandals",
-  heels: "Heels",
-  coat: "Coat",
-  jacket: "Jacket",
-  cardigan: "Cardigan",
-  vest: "Vest",
-  leggings: "Leggings",
-  chinos: "Chinos",
-  polo: "Polo",
-  shirt: "Shirt",
-  blouse: "Blouse",
-  top: "Top",
-  tank: "Tank top",
-};
+  return (
+    <article className="card history-card" data-id={outfit._id} data-state="ready">
+      <div className="history-images">
+        {items.map((item) => (
+          <img
+            key={item._id}
+            src={item.imageUrl}
+            alt={humanizeGarmentType(item.garment_type)}
+            title={humanizeGarmentType(item.garment_type)}
+            loading="lazy"
+          />
+        ))}
+      </div>
 
-function humanizeGarmentType(raw) {
-  if (!raw) return "Garment";
-  const normalized = raw.toLowerCase().replace(/_/g, " ").trim();
-  const key = normalized.replace(/\s+/g, "");
-  if (GARMENT_OVERRIDES[key]) return GARMENT_OVERRIDES[key];
-  if (GARMENT_OVERRIDES[normalized]) return GARMENT_OVERRIDES[normalized];
-  return normalized.charAt(0).toUpperCase() + normalized.slice(1);
+      <button
+        type="button"
+        className="fav-btn"
+        aria-label="Favorite"
+        aria-pressed={Boolean(outfit.isFavorite)}
+        onClick={() => onToggleFavorite(outfit._id)}
+      >
+        {outfit.isFavorite ? "♥" : "♡"}
+      </button>
+
+      <div className="history-body">
+        <div className="history-info">
+          <h2>{humanizeOccasion(outfit.occasion)} look</h2>
+          <time dateTime={outfit.createdAt}>{new Date(outfit.createdAt).toLocaleDateString()}</time>
+        </div>
+
+        {outfit.explanation && (
+          <>
+            <p className={`history-explanation ${expanded ? "" : "history-explanation--clamped"}`}>
+              {outfit.explanation}
+            </p>
+            {outfit.explanation.length > 140 && (
+              <button type="button" className="link-btn" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+                {expanded ? "Show less" : "Read more"}
+              </button>
+            )}
+          </>
+        )}
+
+        <div className="history-actions">
+          {confirming ? (
+            <>
+              <span className="field-hint">Delete this outfit?</span>
+              <button type="button" className="btn btn--small" onClick={() => onDelete(outfit._id)}>Yes</button>
+              <button type="button" className="btn btn--secondary btn--small" onClick={() => setConfirming(false)}>No</button>
+            </>
+          ) : (
+            <button type="button" className="btn btn--secondary btn--small" onClick={() => setConfirming(true)}>Delete</button>
+          )}
+        </div>
+      </div>
+    </article>
+  );
 }
-
-function humanizeOccasion(raw) {
-  if (!raw) return "Occasion";
-  return raw.charAt(0).toUpperCase() + raw.slice(1);
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 
 export default function History() {
-  const [outfits, setOutfits] = useState([]);
   const [occasionFilter, setOccasionFilter] = useState("");
   const [showFavorites, setShowFavorites] = useState(false);
+  // Results remember their filters, so changing a filter shows loading
+  const [result, setResult] = useState({ query: null, outfits: [], failed: false });
+  const [actionError, setActionError] = useState("");
 
-  useEffect(() => {
-    fetchHistory();
-  }, [occasionFilter, showFavorites]);
+  const params = new URLSearchParams();
+  if (occasionFilter) params.append("occasion", occasionFilter);
+  if (showFavorites) params.append("favorite", "true");
+  const query = params.toString();
 
-  const fetchHistory = async () => {
+  const headerRef = useRef(null);
+  const gridRef = useRef(null);
+  usePageEnter(headerRef);
+  const removeCard = useCardGrid(gridRef, result.query === query, result);
+
+  const loadHistory = useCallback(async (search) => {
     try {
-      const queryParams = new URLSearchParams();
-      if (occasionFilter) queryParams.append("occasion", occasionFilter);
-      if (showFavorites) queryParams.append("favorite", "true");
-
-      const response = await apiFetch(`/api/history?${queryParams.toString()}`);
-
+      const response = await apiFetch(`/api/history?${search}`);
       const data = await response.json();
-
-      if (response.ok) {
-        setOutfits(data);
-      }
+      if (!response.ok) throw new Error(data.message);
+      return { query: search, outfits: data, failed: false };
     } catch (err) {
       console.error(err);
+      return { query: search, outfits: [], failed: true };
     }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadHistory(query).then((next) => {
+      if (!cancelled) setResult(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [query, loadHistory]);
+
+  const request = async (path, method, message) => {
+    setActionError("");
+    try {
+      const res = await apiFetch(path, { method });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return true;
+    } catch (err) {
+      console.error(err);
+      setActionError(message);
+      return false;
+    }
+  };
+
+  const dropOutfit = async (id) => {
+    await removeCard(id);
+    setResult((prev) => ({ ...prev, outfits: prev.outfits.filter((o) => o._id !== id) }));
+  };
+
+  const toggleFavorite = async (id) => {
+    const ok = await request(`/api/history/favorite/${id}`, "PUT", "Couldn't update that favorite. Please try again.");
+    if (!ok) return;
+    // Unfavorited while showing only favorites: the card leaves the grid
+    if (showFavorites) await dropOutfit(id);
+    else setResult(await loadHistory(query));
   };
 
   const deleteOutfit = async (id) => {
-    try {
-        await apiFetch(`/api/history/${id}`, {
-          method: "DELETE",
-        });
-
-        setOutfits(outfits.filter((o) => o._id !== id));
-    } catch (err) {
-      console.error(err);
-    }
+    const ok = await request(`/api/history/${id}`, "DELETE", "Couldn't delete that outfit. Please try again.");
+    if (ok) await dropOutfit(id);
   };
+
+  const loading = result.query !== query;
+  const filtered = query !== "";
 
   return (
     <Layout>
-      <div className="history-container">
-        <h1 className="history-title">Outfit History</h1>
+      <div className="page">
+        <header className="page-header history-header" ref={headerRef}>
+          <h1 className="page-title">Outfit history</h1>
 
-        <div className="history-filters">
-          <button
-            className="fav-filter-btn"
-            onClick={() => setShowFavorites(!showFavorites)}
-          >
-            {showFavorites ? "Show All" : "Show Favorites"}
-          </button>
-          <select
-            value={occasionFilter}
-            onChange={(e) => setOccasionFilter(e.target.value)}
-          >
-            <option value="">All Occasions</option>
-            <option value="casual">Casual</option>
-            <option value="formal">Formal</option>
-            <option value="party">Party</option>
-            <option value="office">Office</option>
-          </select>
-        </div>
+          <div className="history-filters">
+            <button
+              type="button"
+              className={`chip ${showFavorites ? "chip--active" : ""}`}
+              aria-pressed={showFavorites}
+              onClick={() => setShowFavorites(!showFavorites)}
+            >
+              Favorites only
+            </button>
+            <select
+              className="input"
+              aria-label="Occasion"
+              value={occasionFilter}
+              onChange={(e) => setOccasionFilter(e.target.value)}
+            >
+              <option value="">All occasions</option>
+              {OCCASIONS.map((occasion) => (
+                <option key={occasion} value={occasion}>{occasion}</option>
+              ))}
+            </select>
+          </div>
+        </header>
 
-        <div className="history-grid">
-          {outfits.length === 0 ? (
-            <p className="history-empty">No outfits saved yet.</p>
+        {actionError && <p className="alert alert--error history-alert" role="alert">{actionError}</p>}
+
+        <div className="history-grid" ref={gridRef}>
+          {loading ? (
+            [0, 1, 2].map((n) => <div key={n} className="skeleton history-skeleton" aria-label="Loading…" />)
+          ) : result.failed ? (
+            <p className="empty-state">Couldn't load your history. Refresh to try again.</p>
+          ) : result.outfits.length === 0 ? (
+            <div className="empty-state">
+              <p>{filtered ? "No outfits match these filters." : "No outfits saved yet."}</p>
+              {!filtered && <Link to="/home" className="btn">Generate an outfit</Link>}
+            </div>
           ) : (
-            outfits.map((outfit) => (
-              <div key={outfit._id} className="history-card">
-
-                {/* Favorite button */}
-                <button
-                  className="fav-btn"
-                  aria-label={outfit.isFavorite ? "Unfavorite" : "Favorite"}
-                  onClick={async () => {
-                    await apiFetch(`/api/history/favorite/${outfit._id}`, {
-                      method: "PUT",
-                    });
-                    fetchHistory();
-                  }}
-                >
-                  {outfit.isFavorite ? "❤️" : "🤍"}
-                </button>
-
-                {/* Images grid */}
-                <div className="history-images">
-                  {outfit.item_ids &&
-                    outfit.item_ids.map((item) => (
-                      <img
-                        key={item._id}
-                        src={item.imageUrl}
-                        alt={humanizeGarmentType(item.garment_type)}
-                        title={humanizeGarmentType(item.garment_type)}
-                      />
-                    ))}
-                </div>
-
-                {/* Info row */}
-                <div className="history-info">
-                  <h3>{humanizeOccasion(outfit.occasion)} Look</h3>
-                  <p>{new Date(outfit.createdAt).toLocaleDateString()}</p>
-                </div>
-
-                <button
-                  className="delete-btn"
-                  onClick={() => deleteOutfit(outfit._id)}
-                >
-                  Delete
-                </button>
-              </div>
+            result.outfits.map((outfit) => (
+              <OutfitCard key={outfit._id} outfit={outfit} onToggleFavorite={toggleFavorite} onDelete={deleteOutfit} />
             ))
           )}
         </div>

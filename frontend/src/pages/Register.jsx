@@ -1,17 +1,11 @@
-import { useNavigate } from "react-router-dom";
-import { useState, useEffect } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
 import { GoogleLogin } from "@react-oauth/google";
 import { apiUrl } from "../utils/apiFetch";
-import "./css/register.css";
+import "./css/auth.css";
+import { usePageEnter } from "../utils/motion";
 
 export default function Register() {
-  useEffect(() => {
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = "auto";
-    };
-  }, []);
-
 const [message, setMessage] = useState("");
 const [error, setError] = useState("");
 const [isSubmitted, setIsSubmitted] = useState(false);
@@ -19,8 +13,11 @@ const [signedUpEmail, setSignedUpEmail] = useState("");
 const [resendCooldown, setResendCooldown] = useState(0);
 const [resendMessage, setResendMessage] = useState("");
 const [isResending, setIsResending] = useState(false);
+const [isSubmitting, setIsSubmitting] = useState(false);
 
 const navigate = useNavigate();
+  const panelRef = useRef(null);
+  usePageEnter(panelRef, [isSubmitted]);
 
 useEffect(() => {
   if (resendCooldown <= 0) return;
@@ -39,7 +36,7 @@ const [formData, setFormData] = useState({
 const handleChange = (e) => {
   setFormData({
     ...formData,
-    [e.target.placeholder.toLowerCase()]: e.target.value,
+    [e.target.name]: e.target.value,
   });
 };
 
@@ -57,6 +54,8 @@ const handleSubmit = async (e) => {
     );
     return;
   }
+
+  setIsSubmitting(true);
 
   try {
       const response = await fetch(apiUrl("/api/auth/register"), {
@@ -77,6 +76,8 @@ const handleSubmit = async (e) => {
   }
 } catch {
   setError("Server error. Please try again later.");
+} finally {
+  setIsSubmitting(false);
 }
   };
 
@@ -132,102 +133,106 @@ const handleGoogleSuccess = async (credentialResponse) => {
   }
 };
 
-if (isSubmitted) {
+  if (isSubmitted) {
+    return (
+      <div className="auth">
+        <div className="auth-image" />
+
+        <main className="auth-section">
+          <div className="auth-panel" ref={panelRef}>
+            <h1 className="brand">Fitsy</h1>
+            <h2>Check your inbox</h2>
+
+            {resendMessage && <div className="alert alert--success" role="status">{resendMessage}</div>}
+            {error && <div className="alert alert--error" role="alert">{error}</div>}
+
+            <p className="auth-text">
+              We've sent a verification link to <strong>{signedUpEmail}</strong>.
+              Please check your email to activate your account.
+            </p>
+
+            <button
+              type="button"
+              className="btn btn--secondary"
+              disabled={resendCooldown > 0 || isResending}
+              onClick={handleResend}
+            >
+              {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : isResending ? "Sending..." : "Resend verification email"}
+            </button>
+
+            <p className="switch-auth">
+              Back to <Link to="/login">Log in</Link>
+            </p>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
-    <div className="register-container">
-      <div className="register-image" />
+    <div className="auth">
+      <div className="auth-image" />
 
-      <div className="register-form-section">
-        <div className="register-form">
+      <main className="auth-section">
+        <div className="auth-panel" ref={panelRef}>
           <h1 className="brand">Fitsy</h1>
-          <h2>Check your inbox</h2>
+          <h2>Create account</h2>
 
-          {resendMessage && <div className="success-msg">{resendMessage}</div>}
-          {error && <div className="error-msg">{error}</div>}
+          {message && <div className="alert alert--success" role="status">{message}</div>}
+          {error && <div className="alert alert--error" role="alert">{error}</div>}
 
-          <p style={{ lineHeight: "1.6", color: "#333", fontSize: "15px" }}>
-            We've sent a verification link to <strong>{signedUpEmail}</strong>.
-            Please check your email to activate your account.
-          </p>
+          <form onSubmit={handleSubmit}>
+            <label className="field">
+              <span className="field-label">Username</span>
+              <input className="input" type="text" name="username" autoComplete="username" required onChange={handleChange} />
+            </label>
 
-          <button
-            type="button"
-            className="resend-inline-btn"
-            disabled={resendCooldown > 0 || isResending}
-            onClick={handleResend}
-          >
-            {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : isResending ? "Sending..." : "Resend Verification Email"}
-          </button>
+            <label className="field">
+              <span className="field-label">Email</span>
+              <input className="input" type="email" name="email" autoComplete="email" required onChange={handleChange} />
+            </label>
+
+            <div className="field">
+              <label className="field-label" htmlFor="password">Password</label>
+              <input
+                id="password"
+                className="input"
+                type="password"
+                name="password"
+                autoComplete="new-password"
+                aria-describedby="password-rules"
+                required
+                onChange={handleChange}
+              />
+              <span id="password-rules" className="field-hint">
+                7 to 14 characters, with an uppercase letter, a number and a symbol such as ! or @.
+              </span>
+            </div>
+
+            <button type="submit" className="btn" disabled={isSubmitting}>
+              {isSubmitting ? "Creating account..." : "Register"}
+            </button>
+          </form>
+
+          <div className="auth-divider">or</div>
+
+          <div className="google-btn-wrapper">
+            <GoogleLogin
+              onSuccess={handleGoogleSuccess}
+              onError={() => setError("Google Sign-In failed")}
+              text="continue_with"
+              shape="pill"
+              theme="outline"
+              size="large"
+              width="300"
+            />
+          </div>
 
           <p className="switch-auth">
-            Back to{" "}
-            <span onClick={() => navigate("/login")}>
-              Login
-            </span>
+            Already have an account? <Link to="/login">Log in</Link>
           </p>
         </div>
-      </div>
+      </main>
     </div>
   );
-}
-
-return (
-  <div className="register-container">
-    <div className="register-image" />
-
-    <div className="register-form-section">
-      <form className="register-form" onSubmit={handleSubmit}>
-        <h1 className="brand">Fitsy</h1>
-        <h2>Create Account</h2>
-
-        {message && <div className="success-msg">{message}</div>}
-        {error && <div className="error-msg">{error}</div>}
-
-        <input
-          type="text"
-          placeholder="Username"
-          required
-          onChange={handleChange}
-        />
-        <input
-          type="email"
-          placeholder="Email"
-          required
-          onChange={handleChange}
-        />
-        <input
-          type="password"
-          placeholder="Password"
-          required
-          onChange={handleChange}
-        />
-
-        <button type="submit">Register</button>
-
-        <div className="auth-divider">
-          <span>or</span>
-        </div>
-
-        <div className="google-btn-wrapper">
-          <GoogleLogin
-            onSuccess={handleGoogleSuccess}
-            onError={() => setError("Google Sign-In failed")}
-            text="continue_with"
-            shape="pill"
-            theme="outline"
-            size="large"
-            width="100%"
-          />
-        </div>
-
-        <p className="switch-auth">
-          Already have an account?{" "}
-          <span onClick={() => navigate("/login")}>
-            Login
-          </span>
-        </p>
-      </form>
-    </div>
-  </div>
-);
 }

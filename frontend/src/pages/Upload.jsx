@@ -1,7 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Layout from "../components/Layout";
 import "./css/upload.css";
-import { apiFetch, apiUrl } from "../utils/apiFetch";
+import { apiFetch } from "../utils/apiFetch";
+import { usePageEnter } from "../utils/motion";
 
 export default function Upload() {
   const [isUploading, setIsUploading] = useState(false);
@@ -9,18 +10,33 @@ export default function Upload() {
   const [error, setError] = useState("");
   const [preview, setPreview] = useState(null);
   const [pollingId, setPollingId] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [image, setImage] = useState(null);
+  const [notes, setNotes] = useState("");
+  const pageRef = useRef(null);
+  usePageEnter(pageRef);
 
-  const [formData, setFormData] = useState({
-    notes: "",
-    image: null,
-  });
-
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
+  const selectImage = (file) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setError("Please choose an image file.");
+      return;
+    }
+    setError("");
+    setImage(file);
+    setPreview(URL.createObjectURL(file));
   };
+
+  const clearImage = () => {
+    setImage(null);
+    setPreview(null);
+  };
+
+  // Free the preview's memory once it is replaced or the page closes
+  useEffect(() => {
+    if (!preview) return;
+    return () => URL.revokeObjectURL(preview);
+  }, [preview]);
 
   // Poll for ingestion status
   useEffect(() => {
@@ -37,6 +53,7 @@ export default function Upload() {
           setPollingId(null);
           clearInterval(interval);
         } else if (data.ingestion_status === "failed") {
+          setSuccess("");
           setError("Item analysis failed. Please try another image.");
           setIsUploading(false);
           setPollingId(null);
@@ -50,12 +67,17 @@ export default function Upload() {
     return () => clearInterval(interval);
   }, [pollingId]);
 
+  useEffect(() => {
+    if (success && !pollingId) {
+      const timer = setTimeout(() => setSuccess(""), 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [success, pollingId]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (isUploading) return;
-
-    const { notes, image } = formData;
 
     if (!image) {
       setError("Please select an image.");
@@ -67,116 +89,98 @@ export default function Upload() {
       setError("");
       setSuccess("");
 
-      const formDataToSend = new FormData();
-      formDataToSend.append("notes", notes);
-      formDataToSend.append("image", image);
+      const body = new FormData();
+      body.append("notes", notes);
+      body.append("image", image);
 
-      const response = await apiFetch("/api/wardrobe", {
-        method: "POST",
-        body: formDataToSend,
-    });
+      const response = await apiFetch("/api/wardrobe", { method: "POST", body });
+      const data = await response.json();
 
-    const data = await response.json();
-
-    if (response.ok) {
-      setSuccess("Image uploaded. AI is analyzing your garment...");
-      setPollingId(data.item._id);
-
-      setPreview(null);
-      setFormData({
-        notes: "",
-        image: null,
-      });
-
-      const fileInput = document.getElementById("image-upload");
-      if (fileInput) fileInput.value = "";
-    } else {
-      setError(data.message || "Upload failed");
+      if (response.ok) {
+        setSuccess("Image uploaded. AI is analyzing your garment...");
+        setPollingId(data.item._id);
+        clearImage();
+        setNotes("");
+      } else {
+        setError(data.message || "Upload failed");
+        setIsUploading(false);
+      }
+    } catch {
+      setError("Upload failed. Please try again.");
       setIsUploading(false);
     }
+  };
 
-  } catch (error) {
-    setError("Upload failed. Please try again.");
-    setIsUploading(false);
-  }
-};
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (!isUploading) selectImage(e.dataTransfer.files[0]);
+  };
 
-useEffect(() => {
-  if (success && !pollingId) {
-    const timer = setTimeout(() => {
-      setSuccess("");
-    }, 5000);
-    return () => clearTimeout(timer);
-  }
-}, [success, pollingId]);
+  return (
+    <Layout>
+      <div className="page upload-page" ref={pageRef}>
+        <header className="page-header">
+          <h1 className="page-title">Add to your wardrobe</h1>
+          <p className="page-subtitle">Photograph one item at a time on a plain background.</p>
+        </header>
 
+        <form className="card upload-card" onSubmit={handleSubmit}>
+          {error && <p className="alert alert--error" role="alert">{error}</p>}
+          {success && <p className="alert alert--success" role="status">{success}</p>}
 
-return (
-  <Layout>
-    <div className="upload-container">
-      <h1 className="upload-title">Add to Your Wardrobe</h1>
-
-      {error && <p className="upload-error">{error}</p>}
-      {success && <p className="upload-success">{success}</p>}
-
-      <div className="upload-content">
-
-        <div className="image-upload">
-          <label className="image-placeholder">
-            {preview ? (
-              <div className="preview-wrapper">
-                <img src={preview} alt="preview" className="preview-image" />
-                <button
-                  type="button"
-                  className="remove-image-btn"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setPreview(null);
-                    setFormData({ ...formData, image: null });
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-            ) : (
-              "Click to Upload Image"
-            )}
-
-            <input
-              type="file"
-              id="image-upload"
-              accept="image/*"
-              hidden
-              onChange={(e) => {
-                const file = e.target.files[0];
-                if (file) {
-                  setPreview(URL.createObjectURL(file));
-                  setFormData({ ...formData, image: file });
-                }
+          <div className="dropzone-wrap">
+            <label
+              className={`dropzone ${isDragging ? "dropzone--active" : ""}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
               }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+            >
+              {preview ? (
+                <img src={preview} alt="Selected garment" />
+              ) : (
+                <span>Drop a photo here, or click to choose one</span>
+              )}
+              <input
+                type="file"
+                accept="image/*"
+                className="visually-hidden"
+                disabled={isUploading}
+                onChange={(e) => {
+                  selectImage(e.target.files[0]);
+                  e.target.value = ""; // allow picking the same file again
+                }}
+              />
+            </label>
+            {preview && (
+              <button type="button" className="remove-image-btn" onClick={clearImage} aria-label="Remove photo">
+                ✕
+              </button>
+            )}
+          </div>
+
+          <label className="field">
+            <span className="field-label">Notes (optional)</span>
+            <input
+              type="text"
+              className="input"
+              placeholder="Brand, size…"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              disabled={isUploading}
             />
           </label>
-        </div>
 
-        <form className="upload-form" onSubmit={handleSubmit}>
-          <input
-            type="text"
-            name="notes"
-            className="upload-notes-input"
-            placeholder="Optional notes (e.g. brand, size)"
-            value={formData.notes}
-            onChange={handleChange}
-            disabled={isUploading}
-          />
+          {isUploading && <div className="progress-bar" aria-hidden="true" />}
 
-          <button type="submit" className="upload-submit-btn" disabled={isUploading || pollingId}>
-            {pollingId ? "AI Analyzing..." : isUploading ? "Uploading..." : "Add Item"}
+          <button type="submit" className="btn" disabled={isUploading || !image}>
+            {pollingId ? "Analyzing..." : isUploading ? "Uploading..." : "Add item"}
           </button>
-          {pollingId && <p style={{ marginTop: '10px', fontSize: '14px', color: '#666' }}>This may take a few seconds...</p>}
         </form>
-
       </div>
-    </div>
-  </Layout>
-);
+    </Layout>
+  );
 }

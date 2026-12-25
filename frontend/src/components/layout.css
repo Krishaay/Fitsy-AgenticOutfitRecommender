@@ -1,171 +1,119 @@
 .layout-wrapper {
   min-height: 100vh;
-  width: 100%;
-  /* background-color: #f2e7db; */
-  font-family: 'Playfair Display', serif;
-  color: #1a1a1a;
-}
-
-.navbar {
-  width: 100%;
-  background-color: #650000;
-  padding: 25px 100px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.logo {
-  font-size: 44px;
-  color: white;
-  letter-spacing: 2px;
-  font-weight: 500;
-}
-
-.nav-links {
-  display: flex;
-  gap: 45px;
-  align-items: center;
-}
-
-.nav-links a {
-  color: white;
-  text-decoration: none;
-  font-size: 18px;
-  letter-spacing: 1px;
-  transition: opacity 0.3s ease;
-}
-
-.nav-links a:hover {
-  opacity: 0.7;
-}
-
-.logout-btn {
-  background: white;
-  border: 1px solid rgba(255,255,255,0.6);
-  color: #650000;
-  padding: 8px 20px;
-  font-size: 14px;
-  letter-spacing: 1px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  border-radius: 50px;
-}
-
-.logout-btn:hover {
-  background-color: rgb(209, 209, 209);
-  color: #650000;
-}
-
-.page-content {
-  padding: 200px 140px 100px;
 }
 
 .navbar {
   position: fixed;
   top: 0;
   left: 0;
-  width: 100%;
+  right: 0;
   z-index: 1000;
-  background-color: #650000;
-  padding: 25px 100px;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-
+  gap: var(--space-4);
+  height: var(--header-height);
+  padding: 0 clamp(16px, 5vw, 64px);
+  background: var(--maroon);
   transition: transform 0.3s ease;
 }
 
-.navbar.show {
-  transform: translateY(0);
-}
-
-.navbar.hide {
+.navbar--hidden {
   transform: translateY(-100%);
 }
 
+/* Keyboard focus must never land on an off-screen header */
+.navbar:focus-within {
+  transform: none;
+}
+
+.navbar :focus-visible {
+  outline-color: #fff;
+}
+
+.logo {
+  color: #fff;
+  font-size: 30px;
+  letter-spacing: 1.5px;
+  text-decoration: none;
+}
+
+.nav-links {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.nav-links a {
+  padding: 8px 14px;
+  border-radius: 50px;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 16px;
+  text-decoration: none;
+}
+
+.nav-links a:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.nav-links a.active {
+  color: var(--maroon);
+  background: #fff;
+}
+
+.logout-btn {
+  padding: 7px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 50px;
+  background: transparent;
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.logout-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
 .page-content {
-  padding: 210px 140px 100px;
+  padding: calc(var(--header-height) + var(--space-4)) clamp(16px, 5vw, 64px) var(--space-5);
 }
 
+@media (max-width: 640px) {
+  :root {
+    --header-height: 118px;
+  }
 
-
-@media (max-width: 1200px) {
   .navbar {
-    padding: 20px 60px;
-  }
-
-  .page-content {
-    padding: 190px 60px 80px;
-  }
-
-  .nav-links {
-    gap: 30px;
-  }
-}
-
-@media (max-width: 992px) {
-  .navbar {
-    padding: 20px 40px;
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: space-between;
+    row-gap: var(--space-1);
   }
 
   .logo {
-    font-size: 36px;
+    font-size: 26px;
   }
 
   .nav-links {
-    gap: 20px;
+    order: 3;
+    width: 100%;
+    margin: 0;
+    justify-content: space-between;
   }
 
   .nav-links a {
-    font-size: 16px;
-  }
-
-  .page-content {
-    padding: 170px 40px 80px;
-  }
-}
-
-@media (max-width: 768px) {
-  .navbar {
-    padding: 18px 20px;
-  }
-
-  .logo {
-    font-size: 28px;
-  }
-
-  .nav-links {
-    gap: 12px;
-  }
-
-  .nav-links a {
+    padding: 6px 12px;
     font-size: 14px;
   }
 
-  .logout-btn {
-    padding: 6px 14px;
-    font-size: 12px;
-  }
-
   .page-content {
-    padding: 150px 20px 60px;
+    padding-top: calc(var(--header-height) + var(--space-3));
   }
 }
 
-@media (max-width: 480px) {
-  .navbar {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-  }
-
-  .nav-links {
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-
-  .page-content {
-    padding: 160px 15px 50px;
+@media (max-width: 360px) {
+  .nav-links a {
+    padding: 6px 8px;
   }
 }

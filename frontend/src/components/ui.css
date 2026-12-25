@@ -1,0 +1,220 @@
+/* Shared controls used by every page */
+
+.page {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.page-title {
+  font-size: clamp(30px, 4vw, 44px);
+  line-height: 1.15;
+  font-weight: 600;
+  color: var(--maroon);
+}
+
+.page-subtitle {
+  margin-top: var(--space-1);
+  color: var(--muted);
+  font-size: 17px;
+}
+
+.page-header {
+  margin-bottom: var(--space-4);
+}
+
+.card {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0 28px;
+  border: 1.5px solid var(--maroon);
+  border-radius: 50px;
+  background: var(--maroon);
+  color: #fff;
+  font-size: 15px;
+  letter-spacing: 0.4px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--maroon-dark);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn--secondary {
+  background: transparent;
+  color: var(--maroon);
+}
+
+.btn--secondary:hover:not(:disabled) {
+  background: var(--maroon-tint);
+}
+
+.btn--small {
+  min-height: 34px;
+  padding: 0 16px;
+  font-size: 13px;
+}
+
+/* Form fields */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--maroon);
+  letter-spacing: 0.4px;
+}
+
+.field-hint {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.input {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.input:focus {
+  border-color: var(--maroon);
+}
+
+.input:disabled {
+  opacity: 0.55;
+}
+
+/* Chips */
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.chip {
+  padding: 6px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 50px;
+  background: transparent;
+  color: var(--maroon);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chip:hover:not(:disabled) {
+  background: var(--maroon-tint);
+}
+
+.chip--active,
+.chip--active:hover:not(:disabled) {
+  background: var(--maroon);
+  border-color: var(--maroon);
+  color: #fff;
+}
+
+.chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Alerts */
+.alert {
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.alert--success {
+  background: var(--success-bg);
+  color: var(--success-ink);
+}
+
+.alert--error {
+  background: var(--error-bg);
+  color: var(--maroon);
+}
+
+/* Empty state */
+.empty-state {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-3);
+  border: 1.5px dashed var(--line);
+  border-radius: var(--radius-lg);
+  color: var(--muted);
+  text-align: center;
+}
+
+/* Loading placeholder */
+.skeleton {
+  border-radius: var(--radius);
+  background: linear-gradient(90deg, #ede8e4 25%, #f7f3ef 50%, #ede8e4 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Color swatch beside a color name */
+.swatch {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 50%;
+}
+
+/* Press feedback. "scale" stays clear of GSAP's transforms. */
+.btn,
+.chip {
+  transition: background 0.2s ease, color 0.2s ease, opacity 0.2s ease, scale 0.12s ease;
+}
+
+.btn:active:not(:disabled),
+.chip:active:not(:disabled) {
+  scale: 0.95;
+}
+
+.alert {
+  animation: alert-in 0.35s ease;
+}
+
+@keyframes alert-in {
+  from {
+    opacity: 0;
+    translate: -16px 0;
+  }
+}

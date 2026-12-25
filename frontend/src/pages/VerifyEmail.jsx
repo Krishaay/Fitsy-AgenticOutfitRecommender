@@ -1,12 +1,12 @@
-import { useState, useEffect } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { apiUrl } from "../utils/apiFetch";
-import "./css/login.css";
+import "./css/auth.css";
+import { usePageEnter } from "../utils/motion";
 
 export default function VerifyEmail() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token");
-  const navigate = useNavigate();
 
   const [status, setStatus] = useState("verifying"); // "verifying" | "success" | "expired"
   const [message, setMessage] = useState("");
@@ -15,13 +15,8 @@ export default function VerifyEmail() {
   const [resendErr, setResendErr] = useState("");
   const [cooldown, setCooldown] = useState(0);
   const [isResending, setIsResending] = useState(false);
-
-  useEffect(() => {
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = "auto";
-    };
-  }, []);
+  const panelRef = useRef(null);
+  usePageEnter(panelRef, [status]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -88,17 +83,17 @@ export default function VerifyEmail() {
   };
 
   return (
-    <div className="login-container">
-      <div className="login-image" />
+    <div className="auth">
+      <div className="auth-image" />
 
-      <div className="login-form-section">
-        <div className="login-form">
+      <main className="auth-section">
+        <div className="auth-panel" ref={panelRef}>
           <h1 className="brand">Fitsy</h1>
 
           {status === "verifying" && (
             <>
-              <h2>Verifying Email</h2>
-              <p style={{ color: "#555", fontSize: "16px" }}>
+              <h2>Verifying email</h2>
+              <p className="auth-text" role="status">
                 Please wait while we verify your email address...
               </p>
             </>
@@ -106,60 +101,46 @@ export default function VerifyEmail() {
 
           {status === "success" && (
             <>
-              <h2>Email Verified!</h2>
-              <div className="success-msg">{message}</div>
-              <button
-                type="button"
-                onClick={() => navigate("/login")}
-                style={{ marginTop: "10px" }}
-              >
-                Proceed to Login
-              </button>
+              <h2>Email verified</h2>
+              <div className="alert alert--success">{message}</div>
+              <Link to="/login" className="btn">Proceed to log in</Link>
             </>
           )}
 
           {status === "expired" && (
             <>
-              <h2>Verification Failed</h2>
-              <div className="error-msg">{message}</div>
+              <h2>Verification failed</h2>
+              <div className="alert alert--error" role="alert">{message}</div>
 
-              <div className="resend-inline-box" style={{ marginTop: "15px" }}>
-                <p style={{ marginBottom: "10px", fontSize: "14px", color: "#444" }}>
-                  Request a new verification link:
-                </p>
+              <div className="auth-box">
+                <p>Request a new verification link:</p>
 
-                {resendMsg && <div className="success-msg" style={{ marginBottom: "10px" }}>{resendMsg}</div>}
-                {resendErr && <div className="error-msg" style={{ marginBottom: "10px" }}>{resendErr}</div>}
+                {resendMsg && <div className="alert alert--success">{resendMsg}</div>}
+                {resendErr && <div className="alert alert--error">{resendErr}</div>}
 
-                <form onSubmit={handleResend} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                <form onSubmit={handleResend}>
                   <input
+                    className="input"
                     type="email"
+                    aria-label="Email"
                     placeholder="Enter your email"
                     value={resendEmail}
                     onChange={(e) => setResendEmail(e.target.value)}
                     required
                   />
-                  <button
-                    type="submit"
-                    className="resend-inline-btn"
-                    disabled={cooldown > 0 || isResending}
-                  >
-                    {cooldown > 0 ? `Resend in ${cooldown}s` : isResending ? "Sending..." : "Resend Verification Link"}
+                  <button type="submit" className="btn btn--secondary" disabled={cooldown > 0 || isResending}>
+                    {cooldown > 0 ? `Resend in ${cooldown}s` : isResending ? "Sending..." : "Resend verification link"}
                   </button>
                 </form>
               </div>
 
-              <p className="switch-auth" style={{ marginTop: "15px" }}>
-                Back to{" "}
-                <span onClick={() => navigate("/login")}>
-                  Login
-                </span>
+              <p className="switch-auth">
+                Back to <Link to="/login">Log in</Link>
               </p>
             </>
           )}
         </div>
-      </div>
+      </main>
     </div>
   );
 }
-

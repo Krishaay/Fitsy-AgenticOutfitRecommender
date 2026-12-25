@@ -1,441 +1,123 @@
-/* ============================================================
-   HOME PAGE
-   Identity: cream grid-paper bg, maroon #650000, Playfair serif
-   ============================================================ */
-
-.home-container {
-  max-width: 1200px;
-  margin: 0 auto;
-}
-
-/* ── Title / subtitle ──────────────────────────────────────── */
-.home-title {
-  font-size: 86px;
-  line-height: 1.05;
-  font-weight: 600;
-  margin-bottom: 30px;
-  color: #650000;
-}
-
-.home-subtitle {
-  font-size: 22px;
-  font-weight: 400;
-  max-width: 600px;
-  margin-bottom: 70px;
-  color: #444;
-}
-
-/* ── Controls row ──────────────────────────────────────────── */
 .controls {
-  display: flex;
-  gap: 40px;
-  align-items: flex-end;   /* button aligns to bottom of each control group */
-  margin-bottom: 16px;     /* reduced: hint message sits between controls and card */
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+  padding: var(--space-3);
 }
 
-/* Each control group: label + input + chips */
-.control-group {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  flex: 1 1 220px;
-  min-width: 0;
-}
-
-.control-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: #650000;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  font-family: 'Playfair Display', serif;
-}
-
-.control-input {
-  padding: 14px 18px;
-  font-size: 16px;
-  border: none;
-  border-bottom: 2px solid #650000;
-  background: transparent;
-  font-family: 'Playfair Display', serif;
-  outline: none;
-  border-radius: 8px 8px 0 0;
-  color: #1a1a1a;
-  transition: border-color 0.25s ease;
-}
-
-.control-input::placeholder {
-  color: #aaa;
-}
-
-.control-input:focus {
-  border-bottom-color: #000;
-}
-
-.control-input:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* Temperature input row */
-.temp-input-row {
+.controls-footer {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
-.control-input--temp {
-  width: 100px;
-  flex-shrink: 0;
-  /* hide browser spinners */
-  -moz-appearance: textfield;
+.controls-footer .btn {
+  margin-left: auto;
 }
 
-.control-input--temp::-webkit-inner-spin-button,
-.control-input--temp::-webkit-outer-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-
-.temp-unit {
-  font-size: 16px;
-  color: #650000;
-  font-weight: 600;
-}
-
-/* ── Quick-pick chips ──────────────────────────────────────── */
-.chip-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.chip {
-  border: 1.5px solid #650000;
-  background: transparent;
-  color: #650000;
-  font-size: 13px;
-  font-family: 'Playfair Display', serif;
-  border-radius: 50px;
-  padding: 5px 14px;
-  cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease;
-  white-space: nowrap;
-}
-
-.chip:hover {
-  background: rgba(101, 0, 0, 0.08);
-}
-
-.chip--active {
-  background: #650000;
-  color: #fff;
-}
-
-.chip:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-/* ── Generate button ───────────────────────────────────────── */
-.generate-btn {
-  padding: 16px 44px;
-  background-color: #650000;
-  color: white;
-  border: none;
-  font-size: 16px;
-  font-family: 'Playfair Display', serif;
-  letter-spacing: 0.8px;
-  cursor: pointer;
-  transition: background 0.3s ease, opacity 0.3s ease;
-  border-radius: 50px;
-  white-space: nowrap;
-  flex-shrink: 0;
-  align-self: flex-end;
-}
-
-.generate-btn:hover:not(:disabled) {
-  background-color: #000;
-}
-
-.generate-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.generate-btn--loading {
-  background: #3d0000;
-}
-
-/* ── Loading note ──────────────────────────────────────────── */
-.loading-note {
-  font-size: 14px;
-  color: #888;
-  margin-bottom: 30px;
-  font-style: italic;
-}
-
-/* ── Inline form hint (validation) ────────────────────────── */
-.form-hint {
-  font-size: 13px;
-  color: #8b5e00;
-  background: rgba(139, 94, 0, 0.07);
-  border-radius: 8px;
-  padding: 8px 14px;
-  margin-bottom: 30px;
-  display: inline-block;
-}
-
-/* ── Featured Outfit section ───────────────────────────────── */
 .featured-outfit {
-  margin-bottom: 120px;
+  margin-top: var(--space-4);
 }
 
 .featured-outfit h2 {
-  font-size: 32px;
-  margin-bottom: 40px;
-  font-weight: 500;
-  color: #1a1a1a;
-}
-
-/* ── Outfit card container ─────────────────────────────────── */
-.outfit-card {
-  background: linear-gradient(145deg, #ffffff, #f9f4f1);
-  padding: 60px 80px;
-  min-height: 260px;
-  border-radius: 28px;
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.08);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  transition: 0.4s ease;
-}
-
-.outfit-card--empty {
-  align-items: center;
-}
-
-/* ── Idle hint ─────────────────────────────────────────────── */
-.outfit-idle-hint {
-  font-size: 18px;
-  color: #aaa;
-  text-align: center;
-}
-
-/* ── Inline error / status messages ───────────────────────── */
-.outfit-message {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  text-align: center;
-  max-width: 560px;
-  margin: 0 auto;
-}
-
-.outfit-message-icon {
-  font-size: 36px;
-}
-
-.outfit-message p {
-  font-size: 17px;
-  color: #333;
-  line-height: 1.6;
-  margin: 0;
-}
-
-.outfit-message--no-outfit .outfit-message-icon { font-size: 40px; }
-.outfit-message--service-busy p strong         { color: #650000; }
-.outfit-message--quota p,
-.outfit-message--timeout p                      { color: #555; }
-
-.outfit-message-hint {
-  font-size: 15px;
-  color: #666 !important;
-}
-
-.outfit-message-link {
-  color: #650000;
-  text-decoration: underline;
+  margin-bottom: var(--space-2);
+  font-size: 24px;
   font-weight: 600;
 }
 
-.outfit-message-link:hover {
-  color: #000;
+.outfit-card {
+  padding: var(--space-3);
 }
 
-.outfit-retry-btn {
-  margin-top: 4px;
-  padding: 9px 28px;
-  background: #650000;
-  color: #fff;
-  border: none;
-  border-radius: 50px;
-  font-size: 14px;
-  font-family: 'Playfair Display', serif;
-  cursor: pointer;
-  transition: background 0.25s ease;
-}
-
-.outfit-retry-btn:hover {
-  background: #000;
-}
-
-/* ── Outfit item grid (role-ordered) ───────────────────────── */
 .outfit-grid {
-  display: flex;
-  align-items: flex-start;
-  gap: 36px;
-  margin-bottom: 48px;
-  flex-wrap: wrap;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: var(--space-3);
 }
 
-/* ── Individual outfit mini-card ───────────────────────────── */
 .outfit-item {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  width: 160px;
-  flex-shrink: 0;
+  gap: 6px;
+  min-width: 0;
 }
 
 .outfit-item-image-wrap {
   width: 100%;
   aspect-ratio: 4 / 5;
-  background: #f5f0eb;
-  border-radius: 18px;
   overflow: hidden;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.1);
+  border-radius: var(--radius);
+  background-color: var(--tile);
 }
 
 .outfit-item-image-wrap img {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  transition: transform 0.3s ease;
-}
-
-.outfit-item-image-wrap img:hover {
-  transform: scale(1.04);
 }
 
 .outfit-item-type {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
-  color: #1a1a1a;
-  margin: 0;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  width: 100%;
-  font-family: 'Playfair Display', serif;
 }
 
 .outfit-item-meta {
   display: flex;
   align-items: center;
   gap: 6px;
-  justify-content: center;
-  width: 100%;
-}
-
-.outfit-color-swatch {
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  flex-shrink: 0;
-  display: inline-block;
 }
 
 .outfit-color-name {
-  font-size: 12px;
-  color: #666;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 13px;
+  color: var(--muted);
 }
 
-/* ── Outfit meta / explanation ─────────────────────────────── */
-.outfit-meta {
-  border-top: 1px solid rgba(0, 0, 0, 0.07);
-  padding-top: 30px;
-  text-align: center;
+.outfit-explanation {
+  max-width: 70ch;
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  line-height: 1.75;
+  color: var(--muted);
 }
 
-.outfit-meta p {
-  font-size: 17px;
-  color: #444;
-  max-width: 700px;
-  margin: 0 auto;
-  line-height: 1.8;
+.outfit-message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  line-height: 1.6;
 }
 
-/* ── Responsive ────────────────────────────────────────────── */
-
-@media (max-width: 1200px) {
-  .home-title { font-size: 70px; }
-
-  .outfit-card {
-    padding: 50px 60px;
-  }
-}
-
-@media (max-width: 992px) {
-  .home-title { font-size: 56px; }
-
-  .home-subtitle {
-    font-size: 18px;
-    margin-bottom: 50px;
-  }
-
+@media (max-width: 760px) {
   .controls {
+    grid-template-columns: 1fr;
+  }
+
+  .controls-footer {
     flex-direction: column;
     align-items: stretch;
-    gap: 28px;
   }
 
-  .generate-btn {
-    width: 100%;
-    text-align: center;
+  .controls-footer .btn {
+    margin-left: 0;
   }
 
-  .outfit-card {
-    padding: 40px;
-  }
-}
-
-@media (max-width: 768px) {
-  .home-title { font-size: 42px; }
-  .home-subtitle { font-size: 16px; }
-
-  .featured-outfit h2 { font-size: 24px; }
-
-  .outfit-card {
-    padding: 30px 24px;
-    font-size: 16px;
-  }
-
-  .outfit-item {
-    width: 130px;
+  .outfit-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-2);
   }
 }
 
-@media (max-width: 480px) {
-  .home-title {
-    font-size: 34px;
-    line-height: 1.2;
-  }
+/* Photo zoom. "scale" stays clear of GSAP's transforms. */
+.outfit-item-image-wrap img {
+  transition: scale 0.35s ease;
+}
 
-  .outfit-card {
-    padding: 24px 18px;
-  }
-
-  .outfit-item {
-    width: 110px;
-  }
+.outfit-item-image-wrap:hover img {
+  scale: 1.07;
 }

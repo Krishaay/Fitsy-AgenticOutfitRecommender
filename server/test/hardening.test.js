@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateOutfitItems } from "../services/agentTools.js";
+import { evaluateOutfitItems, findWardrobeGap, isMissingRequiredPiece } from "../services/agentTools.js";
 import { buildWardrobeFilter, deltaE } from "../services/retrievalService.js";
 
 // ─── evaluateOutfitItems ──────────────────────────────────────────────────────
@@ -111,4 +111,66 @@ test("resolveTargetTemp: out-of-range 99 returns error (400-worthy)", () => {
   const r = resolveTargetTemp(99, "whatever");
   assert.ok(r.error, `Expected an error, got targetTemp=${r.targetTemp}`);
   assert.match(r.error, /out of range/);
+});
+
+// ─── Cold-weather shoes and wardrobe gaps ─────────────────────────────────────
+
+const piece = (role, min, max) => ({ role, garment_type: role, wearability: { temperature_range: [min, max] } });
+
+test("evaluate_outfit: shoes are never rejected for temperature", () => {
+  for (const [temp, shoes] of [[-10, piece("shoes", 18, 35)], [40, piece("shoes", -10, 10)]]) {
+    const res = evaluateOutfitItems([piece("top", -20, 45), piece("bottom", -20, 45), shoes], temp);
+    assert.equal(res.pass, true, res.reason);
+  }
+});
+
+test("findWardrobeGap: asks for a jacket when that is all that is missing", () => {
+  const items = [piece("top", 10, 25), piece("bottom", 10, 25), piece("shoes", 10, 30)];
+  assert.match(findWardrobeGap(items, 5), /jacket or coat/);
+  assert.equal(findWardrobeGap([...items, piece("outerwear", 0, 15)], 5), null);
+});
+
+test("findWardrobeGap: names the missing pieces", () => {
+  const gap = findWardrobeGap([piece("top", 15, 35)], 30);
+  assert.match(gap, /a bottom suitable for 30°C, and shoes/);
+});
+
+// ─── Duplicate roles ──────────────────────────────────────────────────────────
+
+const top = (layer) => ({ role: "top", layering: { layer_position: layer } });
+const base = [{ role: "bottom" }, { role: "shoes" }];
+
+test("evaluate_outfit: rejects a second bottom, pair of shoes or one-piece", () => {
+  assert.match(evaluateOutfitItems([top("inner"), ...base, { role: "bottom" }]).reason, /more than one bottom/);
+  assert.match(evaluateOutfitItems([top("inner"), ...base, { role: "shoes" }]).reason, /more than one pair of shoes/);
+  assert.match(evaluateOutfitItems([{ role: "one-piece" }, { role: "one-piece" }, { role: "shoes" }]).reason, /more than one one-piece/);
+});
+
+test("evaluate_outfit: allows an inner top under a mid top", () => {
+  const res = evaluateOutfitItems([top("mid"), top("inner"), ...base]);
+  assert.equal(res.pass, true, res.reason);
+});
+
+test("evaluate_outfit: rejects any other extra top", () => {
+  for (const tops of [[top("inner"), top("inner")], [top("mid"), top("mid")], [top("inner"), top()], [top("inner"), top("mid"), top("mid")]]) {
+    assert.equal(evaluateOutfitItems([...tops, ...base]).pass, false);
+  }
+});
+
+test("isMissingRequiredPiece: only a missing top, bottom or shoes counts", () => {
+  const owned = (...roles) => roles.map((role) => ({ role }));
+  assert.equal(isMissingRequiredPiece(owned("top", "bottom", "shoes")), false);
+  assert.equal(isMissingRequiredPiece(owned("one-piece", "shoes")), false);
+  assert.equal(isMissingRequiredPiece(owned("top", "shoes", "outerwear")), true);
+});
+
+test("buildWardrobeFilter lets shoes through at any temperature", () => {
+  const query = buildWardrobeFilter({ userId: "me", roles: ["shoes"], targetTemperature: -10 });
+  assert.ok(query.$or.some((clause) => clause.role?.$in?.includes("shoes") && Object.keys(clause).length === 1));
+});
+
+test("evaluate_outfit: accessories are never rejected for temperature", () => {
+  const items = [piece("top", -20, 45), piece("bottom", -20, 45), piece("shoes", 0, 20), piece("accessory", -10, 5)];
+  const res = evaluateOutfitItems(items, 35);
+  assert.equal(res.pass, true, res.reason);
 });

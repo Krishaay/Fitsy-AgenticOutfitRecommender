@@ -1,61 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import Layout from "../components/Layout";
 import "./css/home.css";
 import { apiFetch } from "../utils/apiFetch";
-
-// ─── Helpers (shared with Wardrobe logic) ───────────────────────────────────
-
-const GARMENT_OVERRIDES = {
-  tshirt: "T-shirt",
-  "t-shirt": "T-shirt",
-  tee: "T-shirt",
-  jeans: "Jeans",
-  hoodie: "Hoodie",
-  sweatshirt: "Sweatshirt",
-  blazer: "Blazer",
-  trousers: "Trousers",
-  shorts: "Shorts",
-  skirt: "Skirt",
-  dress: "Dress",
-  jumpsuit: "Jumpsuit",
-  sneakers: "Sneakers",
-  boots: "Boots",
-  loafers: "Loafers",
-  sandals: "Sandals",
-  heels: "Heels",
-  coat: "Coat",
-  jacket: "Jacket",
-  cardigan: "Cardigan",
-  vest: "Vest",
-  leggings: "Leggings",
-  chinos: "Chinos",
-  polo: "Polo",
-  shirt: "Shirt",
-  blouse: "Blouse",
-  top: "Top",
-  tank: "Tank top",
-};
-
-function humanizeGarmentType(raw) {
-  if (!raw) return "Garment";
-  const normalized = raw.toLowerCase().replace(/_/g, " ").trim();
-  const key = normalized.replace(/\s+/g, "");
-  if (GARMENT_OVERRIDES[key]) return GARMENT_OVERRIDES[key];
-  if (GARMENT_OVERRIDES[normalized]) return GARMENT_OVERRIDES[normalized];
-  return normalized.charAt(0).toUpperCase() + normalized.slice(1);
-}
-
-// Role display order for the result
-const ROLE_ORDER = ["outerwear", "top", "bottom", "shoes", "accessory", "one-piece"];
-
-function sortByRole(items) {
-  return [...items].sort((a, b) => {
-    const ai = ROLE_ORDER.indexOf(a.role);
-    const bi = ROLE_ORDER.indexOf(b.role);
-    return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
-  });
-}
+import { OCCASIONS, humanizeGarmentType, sortByRole } from "../utils/garment";
+import { gsap, useGSAP, usePageEnter, enter, motionAllowed } from "../utils/motion";
 
 // Weather string → payload value mapping (keeps controller compat)
 // Controller reads weather as a string; it pattern-matches "hot"/"cold" or a numeric.
@@ -81,7 +30,7 @@ function OutfitMiniCard({ item }) {
       <div className="outfit-item-meta">
         {colorHex && (
           <span
-            className="outfit-color-swatch"
+            className="swatch"
             style={{ background: colorHex }}
             title={colorName || colorHex}
             aria-label={`Color: ${colorName || colorHex}`}
@@ -94,8 +43,6 @@ function OutfitMiniCard({ item }) {
 }
 
 // ─── Main page ───────────────────────────────────────────────────────────────
-
-const OCCASION_CHIPS = ["Casual", "Work", "Date night", "Party", "Gym"];
 
 const WEATHER_PRESETS = [
   { label: "Hot",  value: 30 },
@@ -110,6 +57,37 @@ export default function Home() {
   const [loading,  setLoading]      = useState(false);
   const [errorMsg, setErrorMsg]     = useState(null);   // { kind, text, retryAfter? }
   const [retryCountdown, setRetryCountdown] = useState(0);
+
+  const pageRef = useRef(null);
+
+  usePageEnter(pageRef);
+
+  // Placeholder cards pulse in a wave while the outfit is generated
+  useGSAP(() => {
+    if (!loading || !motionAllowed()) return;
+    gsap.fromTo(
+      ".outfit-loading .outfit-item",
+      { y: 0, opacity: 0.45 },
+      { y: -10, opacity: 1, duration: 0.6, ease: "sine.inOut", stagger: { each: 0.18, repeat: -1, yoyo: true } }
+    );
+  }, { scope: pageRef, dependencies: [loading], revertOnUpdate: true });
+
+  // Outfit pieces deal in like cards, then the explanation follows
+  useGSAP(() => {
+    if (!outfit || loading || !motionAllowed()) return;
+    const pieces = gsap.utils.toArray(".outfit-card .outfit-item");
+    enter(
+      pieces,
+      { x: -30, y: -40, scale: 0.85, rotation: (i) => (i % 2 ? 8 : -8) },
+      { duration: 0.6, ease: "back.out(1.4)", stagger: 0.14 }
+    );
+    enter(".outfit-explanation", { y: 14 }, { delay: 0.3 + pieces.length * 0.14 });
+  }, { scope: pageRef, dependencies: [outfit, loading] });
+
+  useGSAP(() => {
+    if (!errorMsg || loading || !motionAllowed()) return;
+    enter(".outfit-message", { x: -28 });
+  }, { scope: pageRef, dependencies: [errorMsg, loading] });
 
   // 503 countdown timer
   useEffect(() => {
@@ -165,6 +143,7 @@ export default function Home() {
         setErrorMsg({
           kind: "no-outfit",
           text: data.explanation || data.reason || "We couldn't find a matching outfit for that request.",
+          missingPiece: data.missingPiece,
         });
       } else if (response.status === 503) {
         const ra = data.retryAfter || parseInt(response.headers.get("Retry-After") || "30", 10);
@@ -200,40 +179,37 @@ export default function Home() {
     }
   };
 
-  // Wardrobe empty-state hint detection (client-side)
-  // We rely on the NO_VALID_OUTFIT error for missing-role detection;
-  // additional client-side check is purely a UX hint.
-  const showEmptyHint =
-    errorMsg?.kind === "no-outfit" &&
-    (errorMsg.text.toLowerCase().includes("top") ||
-      errorMsg.text.toLowerCase().includes("bottom") ||
-      errorMsg.text.toLowerCase().includes("shoes") ||
-      errorMsg.text.toLowerCase().includes("wardrobe") ||
-      errorMsg.text.toLowerCase().includes("no item"));
+  // The server says whether a top, bottom or shoes are actually missing
+  const showEmptyHint = errorMsg?.kind === "no-outfit" && errorMsg.missingPiece;
 
   return (
     <Layout>
-      <div className="home-container">
-        <h1 className="home-title">Curate Your Perfect Look</h1>
-        <p className="home-subtitle">Intelligent styling powered by your wardrobe.</p>
+      <div className="page home-page" ref={pageRef}>
+        <header className="page-header">
+          <h1 className="page-title">Curate your perfect look</h1>
+          <p className="page-subtitle">Intelligent styling powered by your wardrobe.</p>
+        </header>
 
-        {/* ── Controls ─────────────────────────────────────── */}
-        <div className="controls">
-
-          {/* Occasion free-text + chips */}
-          <div className="control-group">
-            <label className="control-label" htmlFor="occasion-input">Occasion</label>
+        <form
+          className="card controls"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (isFormValid) handleGenerate();
+          }}
+        >
+          <div className="field">
+            <label className="field-label" htmlFor="occasion-input">Occasion</label>
             <input
               id="occasion-input"
               type="text"
-              className="control-input"
+              className="input"
               placeholder="Casual outdoor party…"
               value={occasion}
               onChange={(e) => setOccasion(e.target.value)}
               disabled={isDisabled}
             />
             <div className="chip-row" role="group" aria-label="Occasion shortcuts">
-              {OCCASION_CHIPS.map((chip) => (
+              {OCCASIONS.map((chip) => (
                 <button
                   key={chip}
                   className={`chip ${occasion === chip ? "chip--active" : ""}`}
@@ -248,32 +224,29 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Temperature + preset chips */}
-          <div className="control-group">
-            <label className="control-label" htmlFor="temp-input">Temperature (°C)</label>
-            <div className="temp-input-row">
-              <input
-                id="temp-input"
-                type="number"
-                className="control-input control-input--temp"
-                placeholder="e.g. 22"
-                value={tempC}
-                min="-20"
-                max="50"
-                onChange={(e) => setTempC(e.target.value)}
-                disabled={isDisabled}
-              />
-              <span className="temp-unit">°C</span>
-            </div>
+          <div className="field">
+            <label className="field-label" htmlFor="temp-input">Temperature (°C)</label>
+            <input
+              id="temp-input"
+              type="number"
+              className="input"
+              placeholder="e.g. 22"
+              value={tempC}
+              min="-30"
+              max="50"
+              step="any"
+              onChange={(e) => setTempC(e.target.value)}
+              disabled={isDisabled}
+            />
             <div className="chip-row" role="group" aria-label="Weather presets">
               {WEATHER_PRESETS.map(({ label, value }) => (
                 <button
                   key={label}
-                  className={`chip ${Number(tempC) === value ? "chip--active" : ""}`}
+                  className={`chip ${tempC !== "" && Number(tempC) === value ? "chip--active" : ""}`}
                   onClick={() => setTempC(String(value))}
                   disabled={isDisabled}
                   type="button"
-                  aria-pressed={Number(tempC) === value}
+                  aria-pressed={tempC !== "" && Number(tempC) === value}
                 >
                   {label} · {value}°
                 </button>
@@ -281,107 +254,65 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Generate button */}
-          <button
-            id="generate-btn"
-            className={`generate-btn ${loading ? "generate-btn--loading" : ""}`}
-            onClick={handleGenerate}
-            disabled={isDisabled || !isFormValid}
-            aria-busy={loading}
-            title={disableHint || undefined}
-          >
-            {loading ? "Styling your outfit…" : retryCountdown > 0 ? `Retry in ${retryCountdown}s` : "Generate Outfit"}
-          </button>
-
-        </div>
-
-        {/* Inline form hint */}
-        {disableHint && !isDisabled && (
-          <p className="form-hint" role="status">{disableHint}</p>
-        )}
-
-        {/* ── Loading note ─────────────────────────────────── */}
-        {loading && (
-          <p className="loading-note" role="status">
-            This can take up to 20 seconds while our AI stylist works its magic ✨
-          </p>
-        )}
-
-        {/* ── Featured Outfit result ────────────────────────── */}
-        <div className="featured-outfit">
-          <h2>Featured Outfit</h2>
-
-          <div className={`outfit-card ${!outfit && !errorMsg && !loading ? "outfit-card--empty" : ""}`}>
-            {/* Error states */}
-            {errorMsg && !loading && (
-              <div className={`outfit-message outfit-message--${errorMsg.kind}`} role="alert">
-                {errorMsg.kind === "no-outfit" && (
-                  <>
-                    <span className="outfit-message-icon">👗</span>
-                    <p>{errorMsg.text}</p>
-                    {showEmptyHint && (
-                      <p className="outfit-message-hint">
-                        Your wardrobe may be missing a required piece.{" "}
-                        <Link to="/upload" className="outfit-message-link">Upload items →</Link>
-                      </p>
-                    )}
-                  </>
-                )}
-                {errorMsg.kind === "service-busy" && (
-                  <>
-                    <span className="outfit-message-icon">⏳</span>
-                    <p>
-                      {errorMsg.text}{" "}
-                      <strong>{retryCountdown}s</strong>.
-                    </p>
-                  </>
-                )}
-                {errorMsg.kind === "quota" && (
-                  <>
-                    <span className="outfit-message-icon">📊</span>
-                    <p>{errorMsg.text}</p>
-                  </>
-                )}
-                {errorMsg.kind === "timeout" && (
-                  <>
-                    <span className="outfit-message-icon">⌛</span>
-                    <p>{errorMsg.text}</p>
-                    <button className="outfit-retry-btn" onClick={handleGenerate}>Try again</button>
-                  </>
-                )}
-                {errorMsg.kind === "generic" && (
-                  <>
-                    <span className="outfit-message-icon">⚠️</span>
-                    <p>{errorMsg.text}</p>
-                    <button className="outfit-retry-btn" onClick={handleGenerate}>Try again</button>
-                  </>
-                )}
-              </div>
-            )}
-
-            {/* Success: outfit result */}
-            {outfit && !loading && (
-              <>
-                <div className="outfit-grid">
-                  {sortByRole(outfit.outfit.items).map((item) => (
-                    <OutfitMiniCard key={item._id} item={item} />
-                  ))}
-                </div>
-
-                <div className="outfit-meta">
-                  <p>{outfit.explanation}</p>
-                </div>
-              </>
-            )}
-
-            {/* Idle empty state */}
-            {!outfit && !errorMsg && !loading && (
-              <p className="outfit-idle-hint">
-                Set your occasion and temperature above, then generate your look.
-              </p>
-            )}
+          <div className="controls-footer">
+            <p className="field-hint" role="status">
+              {loading ? "This can take up to 20 seconds." : disableHint}
+            </p>
+            <button id="generate-btn" type="submit" className="btn" disabled={isDisabled || !isFormValid} aria-busy={loading}>
+              {loading ? "Styling your outfit…" : retryCountdown > 0 ? `Retry in ${retryCountdown}s` : "Generate outfit"}
+            </button>
           </div>
-        </div>
+        </form>
+
+        <section className="featured-outfit" aria-live="polite">
+          <h2>Your outfit</h2>
+
+          {loading && (
+            <div className="outfit-grid outfit-loading" aria-label="Loading outfit">
+              {[0, 1, 2].map((n) => (
+                <div key={n} className="outfit-item">
+                  <div className="outfit-item-image-wrap skeleton" />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {errorMsg && !loading && (
+            <div className="card outfit-message" role="alert">
+              {errorMsg.kind === "service-busy" ? (
+                <p>{errorMsg.text} <strong>{retryCountdown}s</strong>.</p>
+              ) : (
+                <p>{errorMsg.text}</p>
+              )}
+              {showEmptyHint && (
+                <p className="field-hint">
+                  Your wardrobe may be missing a required piece.{" "}
+                  <Link to="/upload">Upload items →</Link>
+                </p>
+              )}
+              {(errorMsg.kind === "timeout" || errorMsg.kind === "generic") && (
+                <button type="button" className="btn btn--secondary btn--small" onClick={handleGenerate}>Try again</button>
+              )}
+            </div>
+          )}
+
+          {outfit && !loading && (
+            <div className="card outfit-card">
+              <div className="outfit-grid">
+                {sortByRole(outfit.outfit.items).map((item) => (
+                  <OutfitMiniCard key={item._id} item={item} />
+                ))}
+              </div>
+              <p className="outfit-explanation">{outfit.explanation}</p>
+            </div>
+          )}
+
+          {!outfit && !errorMsg && !loading && (
+            <p className="empty-state">
+              Set your occasion and temperature above, then generate your look.
+            </p>
+          )}
+        </section>
       </div>
     </Layout>
   );

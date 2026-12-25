@@ -1,6 +1,7 @@
 import WardrobeItem from "../models/WardrobeItem.js";
 import { cloudinary } from "../config/cloudinary.js";
 import { runIngestion } from "../services/ingestionService.js";
+import { deriveSeasonsFromRange } from "../config/seasonMap.js";
 
 // ADD ITEM (Async Ingestion Flow)
 export const addItem = async (req, res) => {
@@ -70,6 +71,39 @@ export const getItems = async (req, res) => {
 
   } catch (error) {
     res.status(500).json({ message: "Failed to fetch items" });
+  }
+};
+
+// UPDATE ITEM - lets the user correct the temperature range the AI guessed
+export const updateItem = async (req, res) => {
+  try {
+    const range = req.body?.temperatureRange;
+    const valid =
+      Array.isArray(range) &&
+      range.length === 2 &&
+      range.every((t) => Number.isFinite(t) && t >= -40 && t <= 60) &&
+      range[0] <= range[1];
+
+    if (!valid) {
+      return res.status(400).json({
+        message: "Enter two temperatures from -40 to 60 °C, lowest first.",
+      });
+    }
+
+    const item = await WardrobeItem.findOneAndUpdate(
+      { _id: req.params.id, user: req.user._id, ingestion_status: "complete" },
+      {
+        "wearability.temperature_range": range,
+        "wearability.seasons": deriveSeasonsFromRange(range),
+      },
+      { returnDocument: "after" }
+    );
+
+    if (!item) return res.status(404).json({ message: "Item not found" });
+    res.json(item);
+  } catch (error) {
+    console.error("Update error:", error.message);
+    res.status(500).json({ message: "Update failed" });
   }
 };
 

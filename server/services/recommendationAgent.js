@@ -4,6 +4,7 @@ import {
   toolGetItemDetails,
   toolEvaluateOutfit
 } from "./agentTools.js";
+import { LAYERING_COLD_TOLERANCE_C } from "../config/config.js";
 
 // Tool declarations in generic format
 const agentTools = [
@@ -17,6 +18,7 @@ const agentTools = [
         targetTemperature: { type: "number", description: "Target temperature in Celsius" },
         targetFormality: { type: "number", description: "1-5 scale" },
         excludeIds: { type: "array", items: { type: "string" } },
+        anchorItemId: { type: "string", description: "ID of an item already chosen. Results are ranked by how well their color and formality go with it." },
         freeTextQuery: { type: "string", description: "Semantic search query" }
       }
     }
@@ -243,17 +245,18 @@ async function executeToolCall(toolCall, userId) {
  * Main Agent Loop
  * Capped at 5 iterations.
  */
-export async function generateAgentRecommendation(occasion, weather, userId, targetTemp) {
+export async function generateAgentRecommendation(occasion, weather, userId, targetTemp, rejectionReason = null) {
   const messages = [
     {
       role: "system",
       content: `You are the Fitsy outfit recommendation agent. Your goal is to curate a perfect outfit for the user's occasion and weather.
 1. The target temperature for the weather is ${targetTemp}°C. Use this when searching for items and evaluating outfits.
-2. Use search_wardrobe to find candidate items. DO NOT repeat near-identical searches.
+2. Use search_wardrobe to find candidate items. DO NOT repeat near-identical searches. Choose the main piece first (a top or one-piece). Then pass its ID as anchorItemId when you search for bottoms, shoes, outerwear and accessories, so their colors match it.
 3. You MUST call evaluate_outfit on your final candidate set before answering. Do not provide a final answer until evaluate_outfit returns a success for your chosen IDs.
 4. Do NOT invent item IDs. You can only recommend IDs that were returned by search_wardrobe.
 5. If you cannot find a complete, valid outfit after searching, explain the gap honestly. Do NOT hallucinate items to fill the gap.
 6. If role-specific searches with the temperature come back empty, retry at most twice, then report the gap using that information. Don’t keep varying keywords.
+   Search results may list excluded_by_temperature: items the user OWNS that don't suit ${targetTemp}°C. Never say the user lacks such an item, and never put it in the outfit. If the user asked for it, say they own it, give its temperature range, and recommend an outfit without it.
 7. You MUST ALWAYS conclude your final response with a JSON block at the very end in exactly this format:
 \`\`\`json
 {
@@ -267,13 +270,29 @@ When no valid outfit exists in the wardrobe (e.g. missing required items, incomp
   "item_ids": [],
   "explanation": "Honest explanation of what is missing (e.g. no shoes in the wardrobe)..."
 }
-\`\`\``
+\`\`\`
+
+Outfit rules, which evaluate_outfit enforces:
+- A top and a bottom, or a one-piece, and always shoes.
+- Never more than one bottom, pair of shoes or one-piece.
+- Two tops only for layering: one with layer_position "inner" and one with "mid". Never three.
+- Outerwear must cover the target temperature exactly.
+- Shoes and accessories have no temperature limit. Still prefer ones that make sense for the weather (for example, boots over sandals in the cold, and no wool scarf in summer).
+- Other items may be up to ${LAYERING_COLD_TOLERANCE_C}°C too warm for the weather ONLY if the outfit includes outerwear covering the target temperature. So in cold weather, search for outerwear too.
+- Nothing may have a maximum below the target temperature.`
     },
     {
       role: "user",
       content: `I need an outfit for: ${occasion}. The temperature is ${targetTemp}°C. Please search my wardrobe and recommend a full valid outfit using this exact temperature for filtering and evaluation.`
     }
   ];
+
+  if (rejectionReason) {
+    messages.push({
+      role: "user",
+      content: `Your previous outfit was rejected: ${rejectionReason} Choose a different combination that fixes this, or return item_ids: [] if none exists.`
+    });
+  }
 
   const MAX_ITERATIONS = 7;
   // Track ALL item-ID sets ever passed to evaluate_outfit this loop (compared as sets).

@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import WardrobeItem from "../models/WardrobeItem.js";
 import { searchWardrobe } from "./retrievalService.js";
-import { LAYERING_COLD_TOLERANCE_C } from "../config/config.js";
+import { LAYERING_COLD_TOLERANCE_C, ANY_WEATHER_ROLES } from "../config/config.js";
 
 /**
  * Validates if a string is a valid MongoDB ObjectId.
@@ -53,7 +53,7 @@ export async function toolGetItemDetails(itemId, userId) {
         layer_position: item.layering?.layer_position,
         requires_inner_layer: item.layering?.requires_inner_layer,
         max_bulk_underneath: item.layering?.max_bulk_underneath,
-        temperature_range: item.wearability?.temperature_range,
+        temperature_range: ANY_WEATHER_ROLES.includes(item.role) ? undefined : item.wearability?.temperature_range,
       }
     };
   } catch (err) {
@@ -86,6 +86,21 @@ export function evaluateOutfitItems(items, targetTemp = null) {
 
   if (!hasShoes) {
     return { pass: false, reason: "Outfit must include shoes." };
+  }
+
+  // One of each core piece (outerwear and accessories may repeat)
+  const count = (role) => roles.filter((r) => r === role).length;
+  if (count("bottom") > 1) return { pass: false, reason: "Outfit has more than one bottom." };
+  if (count("shoes") > 1) return { pass: false, reason: "Outfit has more than one pair of shoes." };
+  if (count("one-piece") > 1) return { pass: false, reason: "Outfit has more than one one-piece." };
+
+  // Two tops are fine only when layered: a base layer plus a mid layer
+  const tops = items.filter((i) => i.role === "top");
+  if (tops.length > 1) {
+    const layers = tops.map((i) => i.layering?.layer_position).sort().join("+");
+    if (layers !== "inner+mid") {
+      return { pass: false, reason: "Outfit has extra tops. Two tops are allowed only as an inner layer under a mid layer." };
+    }
   }
 
   // Layering validity
@@ -125,7 +140,7 @@ export function evaluateOutfitItems(items, targetTemp = null) {
 
     // 2. Check non-outerwear items
     for (const item of items) {
-      if (item.role === "outerwear") continue;
+      if (item.role === "outerwear" || ANY_WEATHER_ROLES.includes(item.role)) continue;
       const range = item.wearability?.temperature_range;
       if (!range || range.length !== 2) continue;
 
@@ -162,6 +177,55 @@ export function evaluateOutfitItems(items, targetTemp = null) {
   }
 
   return { success: true, pass: true, reason: "Outfit passes all constraints." };
+}
+
+/**
+ * Says in plain words what the wardrobe lacks for this temperature, or returns
+ * null if nothing obvious is missing. Follows the rules in evaluateOutfitItems.
+ */
+export function findWardrobeGap(items, targetTemp) {
+  const covers = (item, coldAllowance = 0) => {
+    const range = item.wearability?.temperature_range;
+    if (!range || range.length !== 2) return true;
+    return targetTemp <= range[1] && targetTemp >= range[0] - coldAllowance;
+  };
+
+  const hasWarmOuterwear = items.some(
+    (i) => i.role === "outerwear" && i.wearability?.temperature_range?.length === 2 && covers(i)
+  );
+
+  const missing = (withJacket) => {
+    const has = (role) => items.some(
+      (i) => i.role === role && covers(i, withJacket ? LAYERING_COLD_TOLERANCE_C : 0)
+    );
+    const gaps = [];
+    if (!has("one-piece")) {
+      if (!has("top")) gaps.push("a top");
+      if (!has("bottom")) gaps.push("a bottom");
+    }
+    if (!items.some((i) => i.role === "shoes")) gaps.push("shoes");
+    return gaps;
+  };
+
+  const gaps = missing(hasWarmOuterwear);
+  if (gaps.length === 0) return null;
+
+  if (!hasWarmOuterwear && missing(true).length === 0) {
+    return `You need a jacket or coat in your wardrobe that's warm enough for ${targetTemp}°C.`;
+  }
+
+  // Shoes suit any temperature, so they are only listed when there are none
+  const clothes = gaps.filter((gap) => gap !== "shoes");
+  if (clothes.length === 0) return "Your wardrobe needs shoes.";
+
+  const needsShoes = gaps.includes("shoes") ? ", and shoes" : "";
+  return `Your wardrobe needs ${clothes.join(" and ")} suitable for ${targetTemp}°C${needsShoes}.`;
+}
+
+// True if the wardrobe lacks a top and bottom (or a one-piece), or shoes, at any temperature
+export function isMissingRequiredPiece(items) {
+  const owns = (role) => items.some((item) => item.role === role);
+  return !owns("shoes") || (!owns("one-piece") && !(owns("top") && owns("bottom")));
 }
 
 /**

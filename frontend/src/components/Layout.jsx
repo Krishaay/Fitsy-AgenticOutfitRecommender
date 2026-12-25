@@ -1,55 +1,54 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import "./Layout.css";
+import { useEffect, useRef, useState } from "react";
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import "./layout.css";
+
+const LINKS = [
+  { to: "/home", label: "Home" },
+  { to: "/upload", label: "Upload" },
+  { to: "/wardrobe", label: "Wardrobe" },
+  { to: "/history", label: "History" },
+];
 
 export default function Layout({ children }) {
   const navigate = useNavigate();
   const [showNavbar, setShowNavbar] = useState(true);
-  const [lastScrollY, setLastScrollY] = useState(0);
+  const lastScrollY = useRef(0);
 
+  // Hide the header while scrolling down, bring it back on the way up
   useEffect(() => {
     const handleScroll = () => {
-      if (window.scrollY > lastScrollY) {
-        setShowNavbar(false); 
-      } else {
-        setShowNavbar(true);   
-      }
-      setLastScrollY(window.scrollY);
+      const y = window.scrollY;
+      setShowNavbar(y < 80 || y < lastScrollY.current);
+      lastScrollY.current = y;
     };
 
-    window.addEventListener("scroll", handleScroll);
-
+    window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
-  }, [lastScrollY]);
+  }, []);
 
   const handleLogout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
     navigate("/login");
   };
 
   return (
     <div className="layout-wrapper">
-      <header className={`navbar ${showNavbar ? "show" : "hide"}`}>
-        <div className="logo">Fitsy</div>
+      <header className={`navbar ${showNavbar ? "" : "navbar--hidden"}`}>
+        <Link to="/home" className="logo">Fitsy</Link>
 
         <nav className="nav-links">
-          <Link to="/home">Home</Link>
-          <Link to="/upload">Upload</Link>
-          <Link to="/wardrobe">Wardrobe</Link>
-          <Link to="/history">History</Link>
-
-          <button
-            id="logout-btn"
-            onClick={handleLogout}
-            className="logout-btn"
-          >
-            Logout
-          </button>
+          {LINKS.map(({ to, label }) => (
+            <NavLink key={to} to={to}>{label}</NavLink>
+          ))}
         </nav>
+
+        <button id="logout-btn" type="button" onClick={handleLogout} className="logout-btn">
+          Logout
+        </button>
       </header>
 
-      <main className="page-content">
-        {children}
-      </main>
+      <main className="page-content">{children}</main>
     </div>
   );
 }

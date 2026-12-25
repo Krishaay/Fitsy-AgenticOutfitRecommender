@@ -1,237 +1,248 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
+import { Link } from "react-router-dom";
 import Layout from "../components/Layout";
 import "./css/wardrobe.css";
 import { apiFetch } from "../utils/apiFetch";
+import { humanizeGarmentType, humanizeRole } from "../utils/garment";
+import { gsap, useGSAP, useCardGrid, motionAllowed, DURATION, EASE } from "../utils/motion";
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
+const CATEGORIES = ["top", "bottom", "shoes", "accessory", "outerwear", "one-piece"];
 
-const GARMENT_OVERRIDES = {
-  tshirt: "T-shirt",
-  "t-shirt": "T-shirt",
-  tee: "T-shirt",
-  jeans: "Jeans",
-  hoodie: "Hoodie",
-  sweatshirt: "Sweatshirt",
-  blazer: "Blazer",
-  trousers: "Trousers",
-  shorts: "Shorts",
-  skirt: "Skirt",
-  dress: "Dress",
-  jumpsuit: "Jumpsuit",
-  sneakers: "Sneakers",
-  boots: "Boots",
-  loafers: "Loafers",
-  sandals: "Sandals",
-  heels: "Heels",
-  coat: "Coat",
-  jacket: "Jacket",
-  cardigan: "Cardigan",
-  vest: "Vest",
-  leggings: "Leggings",
-  chinos: "Chinos",
-  polo: "Polo",
-  shirt: "Shirt",
-  blouse: "Blouse",
-  top: "Top",
-  tank: "Tank top",
-};
-
-function humanizeGarmentType(raw) {
-  if (!raw) return "Garment";
-  const normalized = raw.toLowerCase().replace(/_/g, " ").trim();
-  const key = normalized.replace(/\s+/g, "");
-  if (GARMENT_OVERRIDES[key]) return GARMENT_OVERRIDES[key];
-  if (GARMENT_OVERRIDES[normalized]) return GARMENT_OVERRIDES[normalized];
-  // Sentence-case fallback
-  return normalized.charAt(0).toUpperCase() + normalized.slice(1);
-}
-
-function humanizeRole(role) {
-  if (!role) return "";
-  const map = {
-    top: "Top",
-    bottom: "Bottom",
-    shoes: "Shoes",
-    accessory: "Accessory",
-    outerwear: "Outerwear",
-    "one-piece": "One-piece",
-  };
-  return map[role] || (role.charAt(0).toUpperCase() + role.slice(1));
-}
-
-// ─── Sub-components ──────────────────────────────────────────────────────────
-
-function SkeletonCard() {
+function TrashIcon() {
   return (
-    <div className="wardrobe-card wardrobe-card--skeleton" aria-label="Analyzing…">
-      <div className="card-image-wrap card-image-wrap--skeleton">
-        <div className="skeleton-shimmer" />
-      </div>
-      <div className="card-body card-body--skeleton">
-        <div className="skeleton-line skeleton-line--long" />
-        <div className="skeleton-line skeleton-line--short" />
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3" />
+    </svg>
+  );
+}
+
+function SkeletonCard({ label, ...props }) {
+  return (
+    <div className="card wardrobe-card" aria-label={label} {...props}>
+      <div className="card-image-wrap skeleton" />
+      <div className="card-body">
+        <div className="skeleton skeleton-line" />
+        <span className="field-hint">{label}</span>
       </div>
     </div>
+  );
+}
+
+function DeleteControl({ onDelete }) {
+  const [confirming, setConfirming] = useState(false);
+
+  if (!confirming) {
+    return (
+      <button type="button" className="delete-icon-btn" onClick={() => setConfirming(true)} title="Remove item" aria-label="Delete item">
+        <TrashIcon />
+      </button>
+    );
+  }
+
+  return (
+    <div className="delete-confirm">
+      <span>Remove?</span>
+      <button type="button" className="btn btn--small" onClick={onDelete}>Yes</button>
+      <button type="button" className="btn btn--secondary btn--small" onClick={() => setConfirming(false)}>No</button>
+    </div>
+  );
+}
+
+// The temperature range decides when an item is suggested, so it can be corrected
+function TemperatureRange({ item, onSave }) {
+  const range = item.wearability?.temperature_range;
+  const hasRange = range?.length === 2;
+  const [draft, setDraft] = useState(null); // { min, max } while editing
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const name = humanizeGarmentType(item.garment_type);
+
+  if (!draft) {
+    return (
+      <div className="card-temp">
+        <span>{hasRange ? `${range[0]} to ${range[1]} °C` : "No range"}</span>
+        <button
+          type="button"
+          className="card-temp-edit"
+          aria-label={`Edit temperature range for ${name}`}
+          onClick={() => {
+            setError("");
+            setDraft({ min: hasRange ? range[0] : "", max: hasRange ? range[1] : "" });
+          }}
+        >
+          Edit
+        </button>
+      </div>
+    );
+  }
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const next = [Number(draft.min), Number(draft.max)];
+    if (next[0] > next[1]) {
+      setError("The lowest temperature goes first.");
+      return;
+    }
+    setSaving(true);
+    const message = await onSave(item._id, next);
+    setSaving(false);
+    if (message) setError(message);
+    else setDraft(null);
+  };
+
+  const input = (key, label) => (
+    <input
+      className="input"
+      type="number"
+      min="-40"
+      max="60"
+      step="any"
+      required
+      aria-label={`${label} temperature in °C`}
+      value={draft[key]}
+      onChange={(e) => {
+        setError("");
+        setDraft({ ...draft, [key]: e.target.value });
+      }}
+    />
+  );
+
+  return (
+    <form className="card-temp-form" onSubmit={submit}>
+      <div className="card-temp-inputs">
+        {input("min", "Lowest")}
+        <span>to</span>
+        {input("max", "Highest")}
+        <span>°C</span>
+      </div>
+      {error && <p className="card-temp-error" role="alert">{error}</p>}
+      <div className="card-temp-actions">
+        <button type="submit" className="btn btn--small" disabled={saving}>{saving ? "Saving…" : "Save"}</button>
+        <button type="button" className="btn btn--secondary btn--small" onClick={() => setDraft(null)}>Cancel</button>
+      </div>
+    </form>
   );
 }
 
 function FailedCard({ item, onDelete }) {
   return (
-    <div className="wardrobe-card wardrobe-card--failed" aria-label="Analysis failed">
+    <div className="card wardrobe-card" data-id={item._id} data-state="failed">
       <div className="card-image-wrap card-image-wrap--failed">
-        <span className="failed-icon">⚠</span>
-        <p className="failed-reason">
-          {item.ingestion_error || "Analysis failed"}
-        </p>
+        <p className="failed-reason">{item.ingestion_error || "Analysis failed"}</p>
       </div>
       <div className="card-body">
         <p className="card-type">Upload failed</p>
-        <p className="card-note card-note--muted">No retry endpoint available.</p>
-        <button
-          className="delete-icon-btn delete-icon-btn--visible"
-          onClick={() => onDelete(item._id)}
-          title="Delete"
-          aria-label="Delete failed item"
-        >
-          🗑
-        </button>
+        <span className="field-hint">Delete it and upload the photo again.</span>
       </div>
+      <DeleteControl onDelete={() => onDelete(item._id)} />
     </div>
   );
 }
 
-function WardrobeCard({ item, onDelete }) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
-
-  const handleDeleteClick = () => {
-    if (confirmDelete) {
-      onDelete(item._id);
-    } else {
-      setConfirmDelete(true);
-    }
-  };
-
-  const cancelDelete = () => setConfirmDelete(false);
-
+function WardrobeCard({ item, onDelete, onSaveRange }) {
   const colorHex = item.visual?.dominant_color?.hex || null;
   const colorName = item.visual?.dominant_color?.name || null;
   const displayType = humanizeGarmentType(item.garment_type);
-  const displayRole = humanizeRole(item.role);
 
   return (
-    <div className="wardrobe-card">
-      {/* Image tile */}
+    <div className="card wardrobe-card" data-id={item._id} data-state="ready">
       <div className="card-image-wrap">
-        <img
-          src={item.imageUrl}
-          alt={displayType}
-          className="card-image"
-          loading="lazy"
-        />
-        {/* Delete button — top-right corner */}
-        {confirmDelete ? (
-          <div className="delete-confirm-overlay">
-            <span className="delete-confirm-text">Remove?</span>
-            <button
-              className="delete-confirm-yes"
-              onClick={handleDeleteClick}
-              aria-label="Confirm delete"
-            >
-              Yes
-            </button>
-            <button
-              className="delete-confirm-no"
-              onClick={cancelDelete}
-              aria-label="Cancel delete"
-            >
-              No
-            </button>
-          </div>
-        ) : (
-          <button
-            className="delete-icon-btn"
-            onClick={handleDeleteClick}
-            title="Remove item"
-            aria-label="Delete item"
-          >
-            🗑
-          </button>
-        )}
+        <img src={item.imageUrl} alt={displayType} loading="lazy" />
       </div>
-
-      {/* Text block */}
       <div className="card-body">
-        {/* Line 1: humanized garment type */}
         <p className="card-type" title={displayType}>{displayType}</p>
-
-        {/* Line 2: swatch + color name + role */}
         <div className="card-meta">
-          {colorHex && (
-            <span
-              className="color-swatch"
-              style={{ background: colorHex }}
-              title={colorName || colorHex}
-              aria-label={`Color: ${colorName || colorHex}`}
-            />
-          )}
-          <span className="card-color-name" title={colorName || ""}>
-            {colorName || "—"}
-          </span>
-          {displayRole && (
-            <span className="card-role-pill">{displayRole}</span>
-          )}
+          {colorHex && <span className="swatch" style={{ background: colorHex }} aria-hidden="true" />}
+          <span className="card-color-name" title={colorName || ""}>{colorName || "—"}</span>
         </div>
+        {!["shoes", "accessory"].includes(item.role) && <TemperatureRange item={item} onSave={onSaveRange} />}
       </div>
+      <DeleteControl onDelete={() => onDelete(item._id)} />
     </div>
   );
 }
 
-// ─── Main page ───────────────────────────────────────────────────────────────
-
-const ROLE_ORDER = ["top", "bottom", "shoes", "outerwear", "accessory", "one-piece"];
+// Put the highlight behind the selected tab, wherever the layout has placed it
+function placeHighlight(tabs, animate) {
+  const active = tabs.querySelector('[aria-pressed="true"]');
+  const pill = tabs.querySelector(".tab-highlight");
+  if (!active || !pill) return;
+  gsap.to(pill, {
+    x: active.offsetLeft,
+    y: active.offsetTop,
+    width: active.offsetWidth,
+    height: active.offsetHeight,
+    duration: animate && motionAllowed() ? DURATION : 0,
+    ease: EASE,
+    overwrite: true,
+  });
+}
 
 export default function Wardrobe() {
-  const [allItems, setAllItems] = useState([]);
   const [activeCategory, setActiveCategory] = useState("top");
+  // Items remember which category they belong to, so a tab switch shows loading
+  const [result, setResult] = useState({ category: null, items: [], failed: false });
+  const [deleteError, setDeleteError] = useState("");
 
-  const categories = ["top", "bottom", "shoes", "accessory", "outerwear", "one-piece"];
+  const tabsRef = useRef(null);
+  const gridRef = useRef(null);
+  const placed = useRef(false);
 
-  // Fetch all items for the active role (including pending/failed so we can show states)
-  const fetchItems = useCallback(async () => {
+  useGSAP(() => {
+    placeHighlight(tabsRef.current, placed.current);
+    placed.current = true;
+  }, { dependencies: [activeCategory] });
+
+  // Re-measure when the window or the fonts change the tab sizes
+  useEffect(() => {
+    const tabs = tabsRef.current;
+    const observer = new ResizeObserver(() => placeHighlight(tabs, false));
+    observer.observe(tabs);
+    tabs.querySelectorAll("button").forEach((button) => observer.observe(button));
+    return () => observer.disconnect();
+  }, []);
+
+  const removeCard = useCardGrid(gridRef, result.category === activeCategory, result);
+
+  const loadItems = useCallback(async (category) => {
     try {
-      const response = await apiFetch(`/api/wardrobe?role=${activeCategory}`);
+      const response = await apiFetch(`/api/wardrobe?role=${category}`);
       const data = await response.json();
-      if (response.ok) {
-        setAllItems(data); // keep all statuses; render handles each
-      } else {
-        console.error(data.message);
-      }
-    } catch {
-      console.error("Failed to fetch wardrobe");
+      if (!response.ok) throw new Error(data.message);
+      return { category, items: data, failed: false };
+    } catch (err) {
+      console.error("Failed to fetch wardrobe", err);
+      return { category, items: [], failed: true };
     }
-  }, [activeCategory]);
+  }, []);
 
   useEffect(() => {
-    fetchItems();
-  }, [fetchItems]);
+    let cancelled = false;
+    loadItems(activeCategory).then((next) => {
+      if (!cancelled) setResult(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCategory, loadItems]);
+
+  const loading = result.category !== activeCategory;
+  const items = loading ? [] : result.items;
 
   // Poll for any pending items until they resolve
   useEffect(() => {
-    const hasPending = allItems.some((i) => i.ingestion_status === "pending");
-    if (!hasPending) return;
+    const pending = result.items.filter((i) => i.ingestion_status === "pending");
+    if (pending.length === 0 || result.category !== activeCategory) return;
 
+    let cancelled = false;
     const interval = setInterval(async () => {
-      const pending = allItems.filter((i) => i.ingestion_status === "pending");
       for (const item of pending) {
         try {
           const res = await apiFetch(`/api/wardrobe/${item._id}/status`);
-          const statusData = await res.json();
-          if (
-            statusData.ingestion_status === "complete" ||
-            statusData.ingestion_status === "failed"
-          ) {
-            // Refresh full list once any item settles
-            fetchItems();
+          const { ingestion_status } = await res.json();
+          if (ingestion_status === "complete" || ingestion_status === "failed") {
+            const next = await loadItems(activeCategory);
+            if (!cancelled) setResult(next);
             return;
           }
         } catch {
@@ -240,37 +251,63 @@ export default function Wardrobe() {
       }
     }, 2500);
 
-    return () => clearInterval(interval);
-  }, [allItems, fetchItems]);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [result, activeCategory, loadItems]);
 
   const deleteItem = async (id) => {
+    setDeleteError("");
     try {
-      await apiFetch(`/api/wardrobe/${id}`, { method: "DELETE" });
-      setAllItems((prev) => prev.filter((item) => item._id !== id));
-    } catch {
-      console.error("Delete failed");
+      const res = await apiFetch(`/api/wardrobe/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      await removeCard(id);
+      setResult((prev) => ({ ...prev, items: prev.items.filter((item) => item._id !== id) }));
+    } catch (err) {
+      console.error("Delete failed", err);
+      setDeleteError("Couldn't delete that item. Please try again.");
     }
   };
 
-  // Partition items by ingestion state
-  const availableItems = allItems.filter((i) => i.ingestion_status === "complete" && i.available);
-  const pendingItems   = allItems.filter((i) => i.ingestion_status === "pending");
-  const failedItems    = allItems.filter((i) => i.ingestion_status === "failed");
-  const totalVisible   = availableItems.length + pendingItems.length + failedItems.length;
+  // Returns an error message, or nothing when the change was saved
+  const saveRange = async (id, temperatureRange) => {
+    const failed = "Couldn't save. Please try again.";
+    try {
+      const res = await apiFetch(`/api/wardrobe/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ temperatureRange }),
+      });
+      if (!res.ok) return (await res.json().catch(() => ({}))).message || failed;
+      const updated = await res.json();
+      setResult((prev) => ({ ...prev, items: prev.items.map((i) => (i._id === id ? updated : i)) }));
+    } catch (err) {
+      console.error("Update failed", err);
+      return failed;
+    }
+  };
+
+  const pendingItems = items.filter((i) => i.ingestion_status === "pending");
+  const failedItems = items.filter((i) => i.ingestion_status === "failed");
+  const availableItems = items.filter((i) => i.ingestion_status === "complete" && i.available);
+  const isEmpty = pendingItems.length + failedItems.length + availableItems.length === 0;
 
   return (
     <Layout>
-      <div className="wardrobe-container">
-        <h1 className="wardrobe-title">Your Wardrobe</h1>
+      <div className="page">
+        <header className="page-header">
+          <h1 className="page-title">Your wardrobe</h1>
+        </header>
 
-        {/* Category tabs */}
-        <div className="category-tabs" role="tablist">
-          {categories.map((category) => (
+        <div className="category-tabs" role="group" aria-label="Category" ref={tabsRef}>
+          <span className="tab-highlight" aria-hidden="true" />
+          {CATEGORIES.map((category) => (
             <button
               key={category}
-              role="tab"
-              aria-selected={activeCategory === category}
-              className={`tab-btn ${activeCategory === category ? "active" : ""}`}
+              type="button"
+              aria-pressed={activeCategory === category}
+              className={`chip ${activeCategory === category ? "chip--active" : ""}`}
               onClick={() => setActiveCategory(category)}
             >
               {humanizeRole(category)}
@@ -278,28 +315,23 @@ export default function Wardrobe() {
           ))}
         </div>
 
-        {/* Grid */}
-        <div className="wardrobe-grid">
-          {totalVisible === 0 ? (
-            <p className="empty-state">
-              No {humanizeRole(activeCategory).toLowerCase()} items yet.
-            </p>
+        {deleteError && <p className="alert alert--error wardrobe-alert" role="alert">{deleteError}</p>}
+
+        <div className="wardrobe-grid" ref={gridRef}>
+          {loading ? (
+            [0, 1, 2, 3].map((n) => <SkeletonCard key={n} label="Loading…" />)
+          ) : result.failed ? (
+            <p className="empty-state">Couldn't load your wardrobe. Refresh to try again.</p>
+          ) : isEmpty ? (
+            <div className="empty-state">
+              <p>No {humanizeRole(activeCategory).toLowerCase()} items yet.</p>
+              <Link to="/upload" className="btn">Upload an item</Link>
+            </div>
           ) : (
             <>
-              {/* Pending skeleton tiles */}
-              {pendingItems.map((item) => (
-                <SkeletonCard key={item._id} />
-              ))}
-
-              {/* Failed tiles */}
-              {failedItems.map((item) => (
-                <FailedCard key={item._id} item={item} onDelete={deleteItem} />
-              ))}
-
-              {/* Available items */}
-              {availableItems.map((item) => (
-                <WardrobeCard key={item._id} item={item} onDelete={deleteItem} />
-              ))}
+              {pendingItems.map((item) => <SkeletonCard key={item._id} label="Analyzing…" data-id={item._id} data-state="pending" />)}
+              {failedItems.map((item) => <FailedCard key={item._id} item={item} onDelete={deleteItem} />)}
+              {availableItems.map((item) => <WardrobeCard key={item._id} item={item} onDelete={deleteItem} onSaveRange={saveRange} />)}
             </>
           )}
         </div>

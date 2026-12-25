@@ -1,6 +1,7 @@
+import mongoose from "mongoose";
 import WardrobeItem from "../models/WardrobeItem.js";
 import OutfitHistory from "../models/OutfitHistory.js";
-import { LAYERING_COLD_TOLERANCE_C } from "../config/config.js";
+import { LAYERING_COLD_TOLERANCE_C, ANY_WEATHER_ROLES } from "../config/config.js";
 
 /**
  * Calculate CIELAB Delta E (Euclidean distance) between two Lab colors.
@@ -83,6 +84,9 @@ export function buildWardrobeFilter(params = {}) {
     }
   }
 
+  // Shoes and accessories are never filtered by temperature
+  query.$or?.push({ role: { $in: ANY_WEATHER_ROLES } });
+
   return query;
 }
 
@@ -113,43 +117,48 @@ export async function searchWardrobe(params) {
   } = params;
 
   // 1. HARD FILTERS (Stage 1)
-  const query = buildWardrobeFilter({ userId, roles, targetTemperature, excludeIds });
+  // The anchor comes from the AI, so ignore bad IDs and never suggest it back
+  const anchorId = anchorItemId && mongoose.Types.ObjectId.isValid(anchorItemId) ? anchorItemId : null;
+  const excluded = anchorId ? [...excludeIds, anchorId] : excludeIds;
+
+  const query = buildWardrobeFilter({ userId, roles, targetTemperature, excludeIds: excluded });
 
   const items = await WardrobeItem.find(query).lean();
 
-  if (items.length === 0) {
-    const emptyResult = [];
-    if (roles && roles.length > 0 && targetTemperature != null) {
-      const excludedQuery = {
-        user: userId,
-        available: true,
-        ingestion_status: "complete",
-        role: { $in: roles },
-      };
-      if (excludeIds && excludeIds.length > 0) {
-        excludedQuery._id = { $nin: excludeIds };
-      }
-      const excludedItems = await WardrobeItem.find(excludedQuery)
-        .limit(5)
-        .lean();
+  // Always report what the temperature filter hid, so the agent never concludes
+  // that an item the user owns doesn't exist
+  let hidden = [];
+  if (targetTemperature != null) {
+    const hiddenItems = await WardrobeItem.find({
+      user: userId,
+      available: true,
+      ingestion_status: "complete",
+      ...(roles?.length && { role: { $in: roles } }),
+      _id: { $nin: [...excluded, ...items.map((item) => item._id)] },
+    }).lean();
 
-      emptyResult.excluded_by_temperature = excludedItems.map(item => ({
-        id: item._id.toString(),
-        garment_type: item.garment_type,
-        role: item.role,
-        temperature_range: item.wearability?.temperature_range || null,
-      }));
-    }
-    return emptyResult;
+    hidden = hiddenItems.map((item) => ({
+      id: item._id.toString(),
+      garment_type: item.garment_type,
+      role: item.role,
+      temperature_range: item.wearability?.temperature_range || null,
+    }));
   }
+
+  const withHidden = (results) => {
+    if (hidden.length > 0) results.excluded_by_temperature = hidden;
+    return results;
+  };
+
+  if (items.length === 0) return withHidden([]);
 
   // 2. SOFT RANKING (Stage 2)
   
   // Resolve anchor item if provided
   let anchorLab = null;
   let anchorFormality = null;
-  if (anchorItemId) {
-    const anchor = await WardrobeItem.findById(anchorItemId).lean();
+  if (anchorId) {
+    const anchor = await WardrobeItem.findOne({ _id: anchorId, user: userId }).lean();
     if (anchor) {
       anchorLab = anchor.visual?.dominant_color?.lab;
       anchorFormality = anchor.style?.formality;
@@ -228,7 +237,7 @@ export async function searchWardrobe(params) {
   scoredItems.sort((a, b) => b.score - a.score);
 
   // Return compact candidate set (Agent doesn't need all raw DB data)
-  return scoredItems.slice(0, limit).map(({ item }) => ({
+  return withHidden(scoredItems.slice(0, limit).map(({ item }) => ({
     id: item._id.toString(),
     garment_type: item.garment_type,
     role: item.role,
@@ -237,5 +246,5 @@ export async function searchWardrobe(params) {
     layer_position: item.layering?.layer_position,
     requires_inner_layer: item.layering?.requires_inner_layer,
     imageUrl: item.imageUrl,
-  }));
+  })));
 }
