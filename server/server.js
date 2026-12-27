@@ -40,7 +40,8 @@ connectDB();
 app.use(helmet());
 
 // ── CORS – restrict to FRONTEND_URL ──────────────────────────────────────────
-const allowedOrigin = process.env.FRONTEND_URL || "http://localhost:5173";
+// An origin never ends in "/", so strip one from a pasted URL
+const allowedOrigin = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/+$/, "");
 app.use(cors({
   origin: allowedOrigin,
   credentials: true,

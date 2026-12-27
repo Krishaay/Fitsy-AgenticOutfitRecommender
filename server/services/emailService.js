@@ -1,14 +1,21 @@
 /**
  * server/services/emailService.js
  *
- * Nodemailer-based email service.
- * Fails fast at startup if required SMTP env vars are missing.
+ * Sends over Brevo's web API when BREVO_API_KEY is set, otherwise over SMTP.
+ * Some hosts (Render's free plan) block outbound SMTP ports.
+ * Fails fast at startup if required env vars are missing.
  * Required env vars:
- *   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, EMAIL_FROM, FRONTEND_URL
+ *   EMAIL_FROM, FRONTEND_URL, and either BREVO_API_KEY or
+ *   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS
  */
 import nodemailer from "nodemailer";
 
-const REQUIRED_VARS = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "EMAIL_FROM", "FRONTEND_URL"];
+const SMTP_VARS = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS"];
+const REQUIRED_VARS = [
+  "EMAIL_FROM",
+  "FRONTEND_URL",
+  ...(process.env.BREVO_API_KEY ? [] : SMTP_VARS),
+];
 const missing = REQUIRED_VARS.filter((v) => !process.env[v]);
 
 if (missing.length > 0) {
@@ -27,13 +34,44 @@ export const transport = nodemailer.createTransport({
   },
 });
 
+/** Splits "Name <address>", "Name address" or a bare address. */
+function parseSender(value) {
+  const match = value.match(/^\s*(?:(.*?)\s+)?<?([^\s<>]+@[^\s<>]+)>?\s*$/);
+  if (!match) return { email: value.trim() };
+  const name = match[1]?.replace(/^"|"$/g, "");
+  return name ? { name, email: match[2] } : { email: match[2] };
+}
+
+async function sendWithBrevo({ from, to, subject, text, html }) {
+  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "api-key": process.env.BREVO_API_KEY,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      sender: parseSender(from),
+      to: [{ email: to }],
+      subject,
+      textContent: text,
+      htmlContent: html,
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Brevo replied ${res.status}: ${await res.text()}`);
+  }
+}
+
 /**
  * Sends a verification email.
  * @param {string} toEmail   Recipient address (already normalized to lowercase).
  * @param {string} rawToken  The 64-hex raw token to embed in the link.
  */
 export async function sendVerificationEmail(toEmail, rawToken) {
-  const link = `${process.env.FRONTEND_URL}/verify-email?token=${rawToken}`;
+  const frontendUrl = process.env.FRONTEND_URL.replace(/\/+$/, "");
+  const link = `${frontendUrl}/verify-email?token=${rawToken}`;
 
   const html = `
 <!DOCTYPE html>
@@ -58,12 +96,18 @@ export async function sendVerificationEmail(toEmail, rawToken) {
 
   const text = `Verify your Fitsy account\n\nClick the link below (expires in 24 hours):\n${link}\n\nIf you didn't create a Fitsy account, ignore this email.`;
 
-  await transport.sendMail({
+  const message = {
     from: process.env.EMAIL_FROM,
     to: toEmail,
     subject: "Verify your Fitsy email address",
     text,
     html,
-  });
+  };
+
+  if (process.env.BREVO_API_KEY) {
+    await sendWithBrevo(message);
+  } else {
+    await transport.sendMail(message);
+  }
 }
 

@@ -1,6 +1,6 @@
 import express from "express";
 import protect from "../middleware/authMiddleware.js";
-import upload from "../middleware/uploadMiddleware.js";
+import { uploadImage } from "../middleware/uploadMiddleware.js";
 import {
   addItem,
   getItems,
@@ -11,7 +11,7 @@ import {
 
 const router = express.Router();
 
-router.post("/", protect, upload.single("image"), addItem);
+router.post("/", protect, uploadImage("image"), addItem);
 router.get("/", protect, getItems);
 router.get("/:id/status", protect, getItemStatus);
 router.patch("/:id", protect, updateItem);

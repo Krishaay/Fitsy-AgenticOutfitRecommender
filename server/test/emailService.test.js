@@ -14,8 +14,9 @@ import assert from "node:assert/strict";
 process.env.SMTP_HOST = "smtp.gmail.com";
 process.env.SMTP_PORT = "587";
 process.env.SMTP_USER = "fitsy.outfit.recommender@gmail.com";
-process.env.SMTP_PASS = "";
-process.env.EMAIL_FROM = "Fitsy fitsy.outfit.recommender@gmail.com";
+process.env.SMTP_PASS = "test-password";
+process.env.EMAIL_FROM = "Fitsy <no-reply@example.com>";
+delete process.env.BREVO_API_KEY;
 process.env.FRONTEND_URL = "http://localhost:3000";
 process.env.JWT_SECRET = "test-secret";
 
@@ -60,3 +61,28 @@ test("sendVerificationEmail: from header matches EMAIL_FROM", async () => {
   assert.equal(sent[0].from, "Fitsy <no-reply@example.com>");
 });
 
+test("with BREVO_API_KEY: sends over the Brevo API, not SMTP", async (t) => {
+  sent.length = 0;
+  process.env.BREVO_API_KEY = "test-key";
+  t.after(() => delete process.env.BREVO_API_KEY);
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 201 }));
+
+  await sendVerificationEmail("user@example.com", "tok");
+
+  assert.equal(sent.length, 0);
+  const [url, opts] = fetchMock.mock.calls[0].arguments;
+  assert.equal(url, "https://api.brevo.com/v3/smtp/email");
+  assert.equal(opts.headers["api-key"], "test-key");
+  const body = JSON.parse(opts.body);
+  assert.deepEqual(body.sender, { name: "Fitsy", email: "no-reply@example.com" });
+  assert.deepEqual(body.to, [{ email: "user@example.com" }]);
+  assert.ok(body.htmlContent.includes("/verify-email?token=tok"));
+});
+
+test("with BREVO_API_KEY: a refused send throws", async (t) => {
+  process.env.BREVO_API_KEY = "test-key";
+  t.after(() => delete process.env.BREVO_API_KEY);
+  t.mock.method(globalThis, "fetch", async () => new Response("bad key", { status: 401 }));
+
+  await assert.rejects(sendVerificationEmail("user@example.com", "tok"), /Brevo replied 401/);
+});

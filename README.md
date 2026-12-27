@@ -55,7 +55,7 @@ An outfit is valid when:
 - A MongoDB database, such as a MongoDB Atlas cluster
 - A [Gemini API key](https://aistudio.google.com/apikey)
 - A [Cloudinary](https://cloudinary.com/) account
-- SMTP credentials for sending verification emails
+- SMTP credentials or a [Brevo](https://www.brevo.com/) API key, for sending verification emails
 - A Google OAuth client ID, if you want Google sign-in
 
 ### 1. Clone and install
@@ -88,7 +88,8 @@ Copy `.env.example` to `.env` in both `server/` and `frontend/`, then fill in th
 | `AGENT_PROVIDER` | No | Only `gemini` is supported, which is the default |
 | `VISION_TIMEOUT_MS` | No | Time limit for each image analysis attempt. Defaults to `30000`. |
 | `CLOUDINARY_NAME`, `CLOUDINARY_KEY`, `CLOUDINARY_SECRET` | Yes | Cloudinary credentials |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Yes | Mail server settings. Port `465` uses implicit TLS. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Without `BREVO_API_KEY` | Mail server settings. Port `465` uses implicit TLS. |
+| `BREVO_API_KEY` | No | Sends email over Brevo's web API instead of SMTP |
 | `EMAIL_FROM` | Yes | Sender, for example `Fitsy <no-reply@example.com>` |
 | `FRONTEND_URL` | Yes | `http://localhost:5173` for local development. Used for CORS and verification links. |
 | `GOOGLE_CLIENT_ID` | For Google sign-in | Google OAuth client ID |
@@ -125,6 +126,25 @@ npm run dev
 ```
 
 Open <http://localhost:5173>, create an account and verify your email. Upload at least a top, a bottom and a pair of shoes before asking for an outfit.
+
+## Deployment
+
+The frontend runs on [Vercel](https://vercel.com/) and the API on [Render](https://render.com/). Render's free plan blocks SMTP, so set up a free Brevo account, verify a sender address and create an API key first.
+
+1. **API (Render).** Create a Web Service from the repository:
+   - Root directory: `server`
+   - Build command: `npm ci`
+   - Start command: `npm start`
+   - Environment: the variables in `server/.env`, without `PORT` and `SMTP_*`, plus `NODE_ENV=production` and `BREVO_API_KEY`. `EMAIL_FROM` must use the verified sender. Use a new `JWT_SECRET`, and a placeholder `FRONTEND_URL` for now.
+2. **Frontend (Vercel).** Import the same repository:
+   - Root directory: `frontend`
+   - Framework preset: Vite
+   - Environment: `VITE_API_URL` (the Render URL) and `VITE_GOOGLE_CLIENT_ID`
+3. Set `FRONTEND_URL` on Render to the Vercel URL and redeploy.
+4. Add the Vercel URL to the authorized JavaScript origins of your Google OAuth client.
+5. In MongoDB Atlas, under Network Access, allow `0.0.0.0/0`. Render's free plan has no fixed address, so use a strong database password.
+
+The API accepts requests from one origin, `FRONTEND_URL`, so Vercel preview URLs can't call it. Vite reads `VITE_*` variables at build time, so redeploy the frontend after changing one. A free Render service sleeps after 15 idle minutes, and the next request takes about a minute.
 
 ## API
 
@@ -202,7 +222,7 @@ Read any file in `server/scripts/` before running it. Several connect to the dat
 
 | Problem | Likely cause |
 | --- | --- |
-| Server exits with a `[FATAL]` message | A required model or SMTP variable is missing. The message says which. |
+| Server exits with a `[FATAL]` message | A required model or email variable is missing. The message says which. |
 | `Db connection failed` | Check `MONGO_URI` and your Atlas IP access list. Outside production, the server uses Google DNS (`8.8.8.8`), which some networks block. |
 | CORS errors in the browser | `FRONTEND_URL` must match the frontend's address exactly, with no trailing slash |
 | Verification email never arrives | Check the server log for `[emailService]` errors, then use the resend option on the login page |
